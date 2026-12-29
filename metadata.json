@@ -1,0 +1,6 @@
+{
+  "name": "Buy Sell India",
+  "description": "A modern Indian online marketplace to buy, sell, and discover trusted deals across mobiles, vehicles, electronics, home, and more.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

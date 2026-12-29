@@ -1,0 +1,133 @@
+<resources>
+    <string name="app_name">Buy Sell India</string>
+    <string name="brand_wordmark">BUY SELL INDIA</string>
+    <string name="brand_tagline">Trusted deals across India</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_sell">Sell</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Common -->
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_share">Share listing</string>
+    <string name="cd_wishlist_add">Save to wishlist</string>
+    <string name="cd_wishlist_remove">Remove from wishlist</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_select_city">Select city</string>
+    <string name="cd_notifications">Saved items</string>
+    <string name="cd_verified_seller">Verified seller</string>
+    <string name="cd_product_image">Product image</string>
+    <string name="cd_hero_banner">Featured marketplace deals banner</string>
+    <string name="cd_toggle_password">Toggle password visibility</string>
+    <string name="cd_pick_photo">Select product photo</string>
+    <string name="cd_remove_photo">Remove selected photo</string>
+
+    <!-- Home -->
+    <string name="home_search_hint">Search mobiles, bikes, laptops…</string>
+    <string name="home_hero_eyebrow">VERIFIED MARKETPLACE</string>
+    <string name="home_hero_title">Buy smart. Sell fast across India.</string>
+    <string name="home_hero_cta">Explore Deals</string>
+    <string name="home_hero_sell_cta">Sell Now</string>
+    <string name="home_categories_title">Browse Categories</string>
+    <string name="home_featured_title">Featured Products</string>
+    <string name="home_latest_title">Latest Products</string>
+    <string name="home_see_all">See all</string>
+    <string name="badge_featured">FEATURED</string>
+    <string name="badge_negotiable">Negotiable</string>
+    <string name="badge_sold">SOLD</string>
+    <string name="select_city_title">Choose Your City</string>
+    <string name="all_india">All India</string>
+
+    <!-- Search -->
+    <string name="search_title">Search Marketplace</string>
+    <string name="search_placeholder">What are you looking for?</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_popular">Popular categories</string>
+    <string name="search_empty_title">No matching listings</string>
+    <string name="search_empty_subtitle">Try a different keyword, clear your filters, or switch to All India.</string>
+    <string name="search_reset_filters">Reset filters</string>
+    <string name="sort_label">Sort</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_price_low">Price: Low to High</string>
+    <string name="sort_price_high">Price: High to Low</string>
+
+    <!-- Product Details -->
+    <string name="details_specs_title">Key Details</string>
+    <string name="details_description_title">Description</string>
+    <string name="details_seller_title">Seller Information</string>
+    <string name="details_similar_title">Similar Listings</string>
+    <string name="details_make_offer">Make an Offer</string>
+    <string name="details_contact_seller">Buy Now</string>
+    <string name="details_offer_title">Send an Offer</string>
+    <string name="details_offer_hint">Your offer price (₹)</string>
+    <string name="details_offer_note_hint">Add a short message for the seller</string>
+    <string name="details_offer_submit">Send Offer</string>
+    <string name="details_offer_sent">Offer sent to seller</string>
+    <string name="details_buy_title">Confirm Interest</string>
+    <string name="details_buy_confirm">Send Buy Request</string>
+    <string name="details_safety_tip">Meet in a public place and verify the item before payment.</string>
+
+    <!-- Sell -->
+    <string name="sell_title">Sell a Product</string>
+    <string name="sell_subtitle">Reach buyers in your city in under a minute</string>
+    <string name="sell_photo_title">Product Photo</string>
+    <string name="sell_photo_hint">Tap to choose a photo from your device</string>
+    <string name="sell_photo_optional">Optional — a styled preview will be shown if skipped</string>
+    <string name="sell_field_title">Product Title</string>
+    <string name="sell_field_title_hint">e.g. OnePlus 12 256GB Flowy Emerald</string>
+    <string name="sell_field_category">Category</string>
+    <string name="sell_field_condition">Condition</string>
+    <string name="sell_field_price">Price (₹)</string>
+    <string name="sell_field_price_hint">e.g. 42000</string>
+    <string name="sell_field_negotiable">Price is negotiable</string>
+    <string name="sell_field_brand">Brand / Model</string>
+    <string name="sell_field_brand_hint">e.g. OnePlus</string>
+    <string name="sell_field_city">City</string>
+    <string name="sell_field_locality">Locality / Area</string>
+    <string name="sell_field_locality_hint">e.g. Indiranagar</string>
+    <string name="sell_field_description">Description</string>
+    <string name="sell_field_description_hint">Share age, condition, included accessories, or bill details…</string>
+    <string name="sell_field_featured">Highlight as Featured listing</string>
+    <string name="sell_submit">Publish Listing</string>
+    <string name="sell_success">Listing published successfully!</string>
+
+    <!-- Auth -->
+    <string name="auth_login">Log In</string>
+    <string name="auth_signup">Sign Up</string>
+    <string name="auth_welcome_login">Welcome back</string>
+    <string name="auth_welcome_signup">Create your account</string>
+    <string name="auth_subtitle_login">Sign in to manage listings, offers, and saved items.</string>
+    <string name="auth_subtitle_signup">Join buyers and sellers across India.</string>
+    <string name="auth_full_name">Full Name</string>
+    <string name="auth_email">Email Address</string>
+    <string name="auth_phone">Mobile Number (+91)</string>
+    <string name="auth_password">Password</string>
+    <string name="auth_confirm_password">Confirm Password</string>
+    <string name="auth_submit_login">Log In</string>
+    <string name="auth_submit_signup">Create Account</string>
+    <string name="auth_session_note">Frontend preview session stored locally in this app.</string>
+    <string name="auth_switch_to_signup">New to Buy Sell India? Sign Up</string>
+    <string name="auth_switch_to_login">Already have an account? Log In</string>
+
+    <!-- Profile -->
+    <string name="profile_title">My Profile</string>
+    <string name="profile_guest_title">Your Marketplace Hub</string>
+    <string name="profile_guest_subtitle">Log in or create an account to post listings, track offers, and sync your preferences.</string>
+    <string name="profile_tab_listings">My Listings</string>
+    <string name="profile_tab_saved">Saved</string>
+    <string name="profile_tab_offers">Offers</string>
+    <string name="profile_stat_listings">Listings</string>
+    <string name="profile_stat_saved">Saved</string>
+    <string name="profile_stat_offers">Offers</string>
+    <string name="profile_empty_listings">You haven\'t listed anything yet. Tap Sell to publish your first product.</string>
+    <string name="profile_empty_saved">No saved items yet. Tap the heart on any listing to save it here.</string>
+    <string name="profile_empty_offers">No offers sent yet. Open a product and send an offer to the seller.</string>
+    <string name="profile_mark_sold">Mark Sold</string>
+    <string name="profile_relist">Relist</string>
+    <string name="profile_delete">Delete</string>
+    <string name="profile_sign_out">Sign Out</string>
+    <string name="profile_default_city">Preferred City</string>
+    <string name="profile_guest_mode_label">Guest</string>
+</resources>
