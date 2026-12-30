@@ -1,24 +1,21 @@
 package com.example.model
 
 import androidx.annotation.DrawableRes
-import androidx.annotation.Keep
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Chair
 import androidx.compose.material.icons.outlined.Checkroom
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.ElectricBolt
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.TwoWheeler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentId
-import com.google.firebase.firestore.IgnoreExtraProperties
-import com.google.firebase.firestore.ServerTimestamp
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 enum class MarketplaceCategory(
@@ -35,7 +32,7 @@ enum class MarketplaceCategory(
     HOME("home", "Home & Living", Icons.Outlined.Chair, Color(0xFFB45309), Color(0xFFFEF3E2)),
     FASHION("fashion", "Fashion", Icons.Outlined.Checkroom, Color(0xFFBE185D), Color(0xFFFCE7F3)),
     APPLIANCES("appliances", "Appliances", Icons.Outlined.ElectricBolt, Color(0xFF0369A1), Color(0xFFE0F2FE)),
-    BOOKS("books", "Books & Sports", Icons.Outlined.MenuBook, Color(0xFF4338CA), Color(0xFFEEF2FF));
+    BOOKS("books", "Books & Sports", Icons.AutoMirrored.Outlined.MenuBook, Color(0xFF4338CA), Color(0xFFEEF2FF));
 
     companion object {
         val listingCategories: List<MarketplaceCategory>
@@ -60,8 +57,16 @@ enum class ItemCondition(val label: String) {
 
 enum class SortOption(val label: String) {
     NEWEST("Newest first"),
+    NEAREST("Nearest first"),
     PRICE_LOW("Price: Low to High"),
     PRICE_HIGH("Price: High to Low"),
+}
+
+enum class NearbyRadiusOption(val label: String, val maxKm: Double?) {
+    ALL("All distance", null),
+    KM_5("5 km", 5.0),
+    KM_25("25 km", 25.0),
+    KM_100("100 km", 100.0),
 }
 
 enum class OfferType(val label: String) {
@@ -96,88 +101,38 @@ val IndianCities = listOf(
     "Kolkata",
     "Ahmedabad",
     "Jaipur",
+    "Lucknow",
+    "Patna",
+    "Indore",
+    "Surat",
 )
 
-// --- Firestore DTO Models (1:1 parity with firestore.rules; no `is`-prefixed Booleans!) ---
+data class AuthSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val userId: String,
+    val displayName: String,
+    val phone: String,
+    val city: String,
+    val expiresAtEpochSec: Long,
+) {
+    val isExpiredOrNearExpiry: Boolean
+        get() = (System.currentTimeMillis() / 1000L) >= (expiresAtEpochSec - 60L)
+}
 
-@Keep
-@IgnoreExtraProperties
-data class FirestoreUserProfile(
-    @DocumentId val id: String = "",
-    val userId: String = "",
-    val displayName: String = "",
-    val email: String? = null,
-    val phone: String? = null,
-    val city: String = "Mumbai",
-    val photoUrl: String? = null,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
+data class UserLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val label: String = "Current GPS",
 )
-
-@Keep
-@IgnoreExtraProperties
-data class FirestoreListing(
-    @DocumentId val id: String = "",
-    val sellerId: String = "",
-    val sellerName: String = "",
-    val sellerCity: String = "",
-    val sellerEmailVerified: Boolean = false,
-    val title: String = "",
-    val brand: String = "",
-    val category: String = MarketplaceCategory.MOBILES.name,
-    val condition: String = ItemCondition.LIKE_NEW.name,
-    val priceInr: Long = 0L,
-    val originalPriceInr: Long? = null,
-    val city: String = "",
-    val locality: String = "",
-    val description: String = "",
-    val warrantyInfo: String? = null,
-    val negotiable: Boolean = true,
-    val featured: Boolean = false,
-    val status: String = "ACTIVE",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
-)
-
-@Keep
-@IgnoreExtraProperties
-data class FirestoreWishlistItem(
-    @DocumentId val id: String = "",
-    val listingId: String = "",
-    val title: String = "",
-    val priceInr: Long = 0L,
-    val city: String = "",
-    val category: String = MarketplaceCategory.MOBILES.name,
-    val condition: String = ItemCondition.LIKE_NEW.name,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-)
-
-@Keep
-@IgnoreExtraProperties
-data class FirestoreOffer(
-    @DocumentId val id: String = "",
-    val listingId: String = "",
-    val listingTitle: String = "",
-    val buyerId: String = "",
-    val buyerName: String = "",
-    val sellerId: String = "",
-    val sellerName: String = "",
-    val offeredPriceInr: Long = 0L,
-    val askingPriceInr: Long = 0L,
-    val message: String = "",
-    val offerType: String = OfferType.OFFER.name,
-    val status: String = OfferStatus.PENDING.name,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null,
-)
-
-// --- UI Domain Models ---
 
 data class Seller(
     val id: String,
     val name: String,
     val city: String,
-    val isVerified: Boolean,
+    val phone: String? = null,
+    val allowCalls: Boolean = true,
+    val isVerified: Boolean = true,
 )
 
 data class Product(
@@ -189,11 +144,15 @@ data class Product(
     val condition: ItemCondition,
     val city: String,
     val locality: String,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val distanceKm: Double? = null,
     val postedLabel: String,
     val postedTimestamp: Long,
     val description: String,
     val brand: String,
     val warrantyInfo: String,
+    val imageUrl: String? = null,
     val isFeatured: Boolean = false,
     val isNegotiable: Boolean = true,
     val isSold: Boolean = false,
@@ -220,14 +179,44 @@ data class OfferRecord(
     val createdTimestamp: Long,
 )
 
+data class Conversation(
+    val id: String,
+    val productId: String,
+    val productTitle: String,
+    val productPriceInr: Long,
+    val productImageUrl: String?,
+    val buyerId: String,
+    val buyerName: String,
+    val sellerId: String,
+    val sellerName: String,
+    val sellerPhone: String?,
+    val lastMessage: String,
+    val lastMessageAtLabel: String,
+    val lastMessageTimestamp: Long,
+    val isBuyer: Boolean,
+) {
+    val counterpartName: String
+        get() = if (isBuyer) sellerName else buyerName
+}
+
+data class ChatMessage(
+    val id: String,
+    val conversationId: String,
+    val senderId: String,
+    val senderName: String,
+    val body: String,
+    val createdTimestamp: Long,
+    val timeLabel: String,
+    val isMine: Boolean,
+)
+
 data class UserProfile(
     val userId: String,
     val name: String,
-    val email: String,
     val phone: String,
     val city: String,
-    val photoUrl: String? = null,
-    val isVerified: Boolean = false,
+    val avatarUrl: String? = null,
+    val isVerified: Boolean = true,
 ) {
     val initials: String
         get() = name.trim()
@@ -238,58 +227,53 @@ data class UserProfile(
             .ifEmpty { "BS" }
 }
 
-fun FirestoreListing.toDomain(currentUserId: String): Product {
-    val resolvedTimestamp = updatedAt ?: createdAt ?: Timestamp.now()
-    return Product(
-        id = id,
-        title = title,
-        priceInr = priceInr,
-        originalPriceInr = originalPriceInr,
-        category = MarketplaceCategory.fromWire(category),
-        condition = ItemCondition.fromWire(condition),
-        city = city,
-        locality = locality.ifBlank { city },
-        postedLabel = formatRelativeTime(createdAt ?: resolvedTimestamp),
-        postedTimestamp = (createdAt ?: resolvedTimestamp).toDate().time,
-        description = description,
-        brand = brand.ifBlank { "Independent" },
-        warrantyInfo = warrantyInfo.orEmpty().ifBlank { "Ask seller for details" },
-        isFeatured = featured,
-        isNegotiable = negotiable,
-        isSold = status == "SOLD",
-        isOwnerListing = sellerId == currentUserId,
-        seller = Seller(
-            id = sellerId,
-            name = sellerName.ifBlank { "Marketplace Seller" },
-            city = sellerCity.ifBlank { city },
-            isVerified = sellerEmailVerified,
-        ),
-    )
+private val indianNumberFormat: NumberFormat
+    get() = NumberFormat.getCurrencyInstance(Locale.Builder().setLanguage("en").setRegion("IN").build()).apply {
+        maximumFractionDigits = 0
+        minimumFractionDigits = 0
+    }
+
+fun formatInr(amount: Long): String = indianNumberFormat.format(amount)
+
+fun formatDistanceKm(km: Double): String {
+    return if (km < 1.0) {
+        val meters = (km * 1000).toInt().coerceAtLeast(50)
+        "$meters m"
+    } else if (km < 10.0) {
+        String.format(Locale.US, "%.1f km", km)
+    } else {
+        "${km.toInt()} km"
+    }
 }
 
-fun FirestoreOffer.toDomain(currentUserId: String): OfferRecord {
-    val ts = createdAt ?: updatedAt ?: Timestamp.now()
-    return OfferRecord(
-        id = id,
-        listingId = listingId,
-        productTitle = listingTitle,
-        buyerId = buyerId,
-        buyerName = buyerName,
-        sellerId = sellerId,
-        sellerName = sellerName,
-        offeredPriceInr = offeredPriceInr,
-        askingPriceInr = askingPriceInr,
-        message = message,
-        type = OfferType.fromWire(offerType),
-        status = OfferStatus.fromWire(status),
-        timestampLabel = formatRelativeTime(ts),
-        isIncoming = sellerId == currentUserId,
-        createdTimestamp = ts.toDate().time,
+fun parseIsoTimestampMillis(raw: String?): Long {
+    if (raw.isNullOrBlank()) return System.currentTimeMillis()
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
     )
+    // Trim excessive fractional digits beyond milliseconds for SimpleDateFormat compatibility
+    val normalized = raw.replace(Regex("\\.(\\d{3})\\d+"), ".$1")
+        .replace(Regex("\\+00:00$"), "Z")
+    for (pattern in patterns) {
+        try {
+            val sdf = SimpleDateFormat(pattern, Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            val parsed = sdf.parse(normalized)
+            if (parsed != null) return parsed.time
+        } catch (_: Exception) {
+            // Try next format
+        }
+    }
+    return System.currentTimeMillis()
 }
 
-private fun formatRelativeTime(timestamp: Timestamp): String {
-    val diffMs = (System.currentTimeMillis() - timestamp.toDate().time).coerceAtLeast(0L)
+fun formatRelativeTimeMillis(epochMs: Long): String {
+    val diffMs = (System.currentTimeMillis() - epochMs).coerceAtLeast(0L)
     val mins = TimeUnit.MILLISECONDS.toMinutes(diffMs)
     val hours = TimeUnit.MILLISECONDS.toHours(diffMs)
     val days = TimeUnit.MILLISECONDS.toDays(diffMs)
@@ -302,10 +286,7 @@ private fun formatRelativeTime(timestamp: Timestamp): String {
     }
 }
 
-private val indianNumberFormat: NumberFormat
-    get() = NumberFormat.getCurrencyInstance(Locale.Builder().setLanguage("en").setRegion("IN").build()).apply {
-        maximumFractionDigits = 0
-        minimumFractionDigits = 0
-    }
-
-fun formatInr(amount: Long): String = indianNumberFormat.format(amount)
+fun formatChatTimeMillis(epochMs: Long): String {
+    val sdf = SimpleDateFormat("hh:mm a", Locale.US)
+    return sdf.format(epochMs)
+}

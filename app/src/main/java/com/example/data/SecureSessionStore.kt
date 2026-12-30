@@ -1,0 +1,131 @@
+package com.example.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AuthSession
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import org.json.JSONObject
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "bsi_secure_session")
+
+/**
+ * Persists the user's Supabase Auth session encrypted with an Android Keystore AES-256-GCM key.
+ */
+class SecureSessionStore(private val context: Context) {
+
+    private val sessionKey = stringPreferencesKey("encrypted_session_v1")
+
+    suspend fun load(): AuthSession? {
+        return try {
+            val encoded = context.sessionDataStore.data.map { it[sessionKey] }.first() ?: return null
+            val decrypted = decrypt(encoded) ?: return null
+            val json = JSONObject(decrypted)
+            val accessToken = json.optString("accessToken")
+            val refreshToken = json.optString("refreshToken")
+            val userId = json.optString("userId")
+            if (accessToken.isBlank() || refreshToken.isBlank() || userId.isBlank()) return null
+            AuthSession(
+                accessToken = accessToken,
+                refreshToken = refreshToken,
+                userId = userId,
+                displayName = json.optString("displayName", "Marketplace User"),
+                phone = json.optString("phone", ""),
+                city = json.optString("city", "Mumbai"),
+                expiresAtEpochSec = json.optLong("expiresAtEpochSec", 0L),
+            )
+        } catch (_: Exception) {
+            clear()
+            null
+        }
+    }
+
+    suspend fun save(session: AuthSession) {
+        val json = JSONObject().apply {
+            put("accessToken", session.accessToken)
+            put("refreshToken", session.refreshToken)
+            put("userId", session.userId)
+            put("displayName", session.displayName)
+            put("phone", session.phone)
+            put("city", session.city)
+            put("expiresAtEpochSec", session.expiresAtEpochSec)
+        }
+        val encrypted = encrypt(json.toString()) ?: return
+        context.sessionDataStore.edit { prefs ->
+            prefs[sessionKey] = encrypted
+        }
+    }
+
+    suspend fun clear() {
+        context.sessionDataStore.edit { prefs ->
+            prefs.remove(sessionKey)
+        }
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    private fun encrypt(plainText: String): String? {
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+            val iv = cipher.iv
+            val cipherText = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+            val combined = ByteArray(iv.size + cipherText.size)
+            System.arraycopy(iv, 0, combined, 0, iv.size)
+            System.arraycopy(cipherText, 0, combined, iv.size, cipherText.size)
+            Base64.encodeToString(combined, Base64.NO_WRAP)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun decrypt(encoded: String): String? {
+        return try {
+            val combined = Base64.decode(encoded, Base64.NO_WRAP)
+            if (combined.size <= IV_LENGTH) return null
+            val iv = combined.copyOfRange(0, IV_LENGTH)
+            val cipherText = combined.copyOfRange(IV_LENGTH, combined.size)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_LENGTH, iv))
+            String(cipher.doFinal(cipherText), Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private companion object {
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val KEY_ALIAS = "buysellindia_session_aes_key"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val IV_LENGTH = 12
+        const val GCM_TAG_LENGTH = 128
+    }
+}

@@ -181,16 +181,16 @@ fun ProfileScreen(
                                         )
                                     }
                                 }
-                                if (user.email.isNotBlank()) {
+                                val phoneLabel = if (user.phone.isNotBlank()) "+91 ${user.phone}" else ""
+                                if (phoneLabel.isNotBlank()) {
                                     Text(
-                                        text = user.email,
+                                        text = phoneLabel,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color.White.copy(alpha = 0.85f),
                                     )
                                 }
-                                val phoneLabel = if (user.phone.isNotBlank()) " • +91 ${user.phone}" else ""
                                 Text(
-                                    text = "${user.city}$phoneLabel",
+                                    text = user.city,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.78f),
                                 )

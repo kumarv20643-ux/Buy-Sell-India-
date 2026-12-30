@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
@@ -20,6 +23,7 @@ import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -37,16 +41,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -58,21 +60,21 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.auth.authStateFlow
-import com.example.auth.signOutFromApp
-import com.example.data.MarketplaceRepository
+import com.example.data.SecureSessionStore
+import com.example.data.SupabaseAuthClient
+import com.example.data.SupabaseRepository
+import com.example.model.AuthSession
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.ChatRoomScreen
+import com.example.ui.screens.ChatsListScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProductDetailScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SellProductScreen
 import com.example.ui.theme.BuySellIndiaTheme
+import com.example.viewmodel.AuthViewModel
 import com.example.viewmodel.MarketplaceViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 
 private data class BottomNavTab(
     val route: String,
@@ -86,16 +88,20 @@ private object Routes {
     const val HOME = "home"
     const val SEARCH = "search"
     const val SELL = "sell"
+    const val CHATS = "chats"
     const val PROFILE = "profile"
     const val PRODUCT_DETAIL = "product_detail/{productId}"
+    const val CHAT_ROOM = "chat_room/{conversationId}"
 
     fun productDetail(productId: String) = "product_detail/$productId"
+    fun chatRoom(conversationId: String) = "chat_room/$conversationId"
 }
 
 private val TopLevelTabs = listOf(
     BottomNavTab(Routes.HOME, R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_tab_home"),
     BottomNavTab(Routes.SEARCH, R.string.nav_search, Icons.Filled.Search, Icons.Outlined.Search, "nav_tab_search"),
     BottomNavTab(Routes.SELL, R.string.nav_sell, Icons.Filled.AddCircle, Icons.Outlined.AddCircleOutline, "nav_tab_sell"),
+    BottomNavTab(Routes.CHATS, R.string.nav_chat, Icons.AutoMirrored.Filled.Chat, Icons.AutoMirrored.Outlined.Chat, "nav_tab_chats"),
     BottomNavTab(Routes.PROFILE, R.string.nav_profile, Icons.Filled.Person, Icons.Outlined.Person, "nav_tab_profile"),
 )
 
@@ -112,45 +118,54 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppAuthGate() {
-    val auth = remember { Firebase.auth }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
-    val user = currentUser
+fun AppAuthGate(authViewModel: AuthViewModel = viewModel()) {
+    val authState by authViewModel.uiState.collectAsStateWithLifecycle()
 
-    if (user == null) {
-        AuthScreen(onAuthSuccess = {})
-    } else {
-        key(user.uid) {
-            AuthenticatedMarketplaceApp(user = user)
+    when {
+        authState.isInitializing -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+
+        authState.session == null -> {
+            AuthScreen(
+                uiState = authState,
+                onSignIn = authViewModel::signIn,
+                onSignUp = authViewModel::signUp,
+                onClearError = authViewModel::clearError,
+            )
+        }
+
+        else -> {
+            val activeSession = authState.session!!
+            key(activeSession.userId) {
+                AuthenticatedMarketplaceApp(
+                    session = activeSession,
+                    authClient = authViewModel.authClient,
+                    sessionStore = authViewModel.sessionStore,
+                    onSignOut = authViewModel::signOut,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun AuthenticatedMarketplaceApp(user: FirebaseUser) {
-    val uid = user.uid
+private fun AuthenticatedMarketplaceApp(
+    session: AuthSession,
+    authClient: SupabaseAuthClient,
+    sessionStore: SecureSessionStore,
+    onSignOut: () -> Unit,
+) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-
     val viewModel: MarketplaceViewModel = viewModel(
-        key = uid,
+        key = session.userId,
         factory = viewModelFactory {
             initializer {
-                val app = checkNotNull(this[APPLICATION_KEY]) {
-                    "APPLICATION_KEY missing from CreationExtras"
-                }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
                 MarketplaceViewModel(
-                    repository = MarketplaceRepository(db),
-                    currentUserId = uid,
-                    initialDisplayName = user.displayName?.takeIf { it.isNotBlank() }
-                        ?: user.email?.substringBefore("@")
-                        ?: "Marketplace User",
-                    initialEmail = user.email.orEmpty(),
-                    initialPhotoUrl = user.photoUrl?.toString(),
-                    initialEmailVerified = user.isEmailVerified,
+                    repository = SupabaseRepository(authClient, sessionStore, session),
+                    initialSession = session,
                 )
             }
         },
@@ -223,7 +238,8 @@ private fun AuthenticatedMarketplaceApp(user: FirebaseUser) {
                                 label = {
                                     Text(
                                         text = stringResource(tab.labelRes),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
@@ -292,6 +308,7 @@ private fun AuthenticatedMarketplaceApp(user: FirebaseUser) {
                                 profileInitialTab = 1
                                 navigateToTopLevel(Routes.PROFILE)
                             },
+                            onRefreshClick = { viewModel.refreshAll(initial = false) },
                         )
                     }
 
@@ -304,6 +321,9 @@ private fun AuthenticatedMarketplaceApp(user: FirebaseUser) {
                             onConditionSelect = viewModel::selectSearchCondition,
                             onSortSelect = viewModel::selectSortOption,
                             onCitySelected = viewModel::selectCity,
+                            onRequestNearbyLocation = { viewModel.updateUserLocation(context, enableNearbySort = true) },
+                            onNearbyDenied = { viewModel.showMessage("Location permission denied. Use the City filter instead.") },
+                            onRadiusSelect = viewModel::selectNearbyRadius,
                             onResetFilters = viewModel::resetSearchFilters,
                             onProductClick = { productId ->
                                 navController.navigate(Routes.productDetail(productId))
@@ -314,19 +334,30 @@ private fun AuthenticatedMarketplaceApp(user: FirebaseUser) {
 
                     composable(Routes.SELL) {
                         SellProductScreen(
-                            defaultCity = uiState.currentUser?.city ?: uiState.selectedCity,
+                            defaultCity = uiState.currentUser.city,
+                            defaultPhone = uiState.currentUser.phone,
+                            currentLocation = uiState.userLocation,
+                            isFetchingLocation = uiState.isFetchingLocation,
                             isSubmitting = uiState.isSubmitting,
-                            onPublish = { title, price, category, condition, city, locality, brand, warranty, desc, neg, feat ->
+                            isUploadingPhoto = uiState.isUploadingPhoto,
+                            onRequestLocation = { viewModel.updateUserLocation(context, enableNearbySort = false) },
+                            onLocationDenied = { viewModel.showMessage("Location permission denied. Listing will use City & Locality.") },
+                            onPublish = { uri, title, price, category, condition, city, locality, loc, brand, warranty, desc, phone, allowCalls, neg, feat ->
                                 viewModel.publishListing(
+                                    context = context,
+                                    selectedImageUri = uri,
                                     title = title,
                                     priceInr = price,
                                     category = category,
                                     condition = condition,
                                     city = city,
                                     locality = locality,
+                                    location = loc,
                                     brand = brand,
                                     warrantyInfo = warranty,
                                     description = desc,
+                                    sellerPhone = phone,
+                                    allowCalls = allowCalls,
                                     negotiable = neg,
                                     featured = feat,
                                     onCreated = { createdId ->
@@ -337,13 +368,22 @@ private fun AuthenticatedMarketplaceApp(user: FirebaseUser) {
                         )
                     }
 
+                    composable(Routes.CHATS) {
+                        ChatsListScreen(
+                            conversations = uiState.conversations,
+                            onConversationClick = { convId ->
+                                viewModel.openConversationById(convId)
+                                navController.navigate(Routes.chatRoom(convId))
+                            },
+                            onRefresh = viewModel::refreshConversations,
+                        )
+                    }
+
                     composable(Routes.PROFILE) {
                         ProfileScreen(
                             uiState = uiState,
                             initialTab = profileInitialTab,
-                            onSignOutClick = {
-                                signOutFromApp(credentialManager, scope)
-                            },
+                            onSignOutClick = onSignOut,
                             onUpdateProfile = viewModel::updateProfile,
                             onCitySelected = viewModel::selectCity,
                             onProductClick = { productId ->
@@ -382,11 +422,36 @@ private fun AuthenticatedMarketplaceApp(user: FirebaseUser) {
                                 onProductClick = { id ->
                                     navController.navigate(Routes.productDetail(id))
                                 },
+                                onChatClick = { item ->
+                                    viewModel.startOrOpenChat(item) { convId ->
+                                        navController.navigate(Routes.chatRoom(convId))
+                                    }
+                                },
+                                onActionMessage = viewModel::showMessage,
                                 onSubmitOffer = { amount, note, type ->
                                     viewModel.submitOffer(product, amount, note, type)
                                 },
                             )
                         }
+                    }
+
+                    composable(
+                        route = Routes.CHAT_ROOM,
+                        arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
+                    ) { entry ->
+                        val convId = entry.arguments?.getString("conversationId").orEmpty()
+                        val conv = uiState.conversations.find { it.id == convId }
+                            ?: uiState.activeConversation?.takeIf { it.id == convId }
+                        ChatRoomScreen(
+                            conversationId = convId,
+                            conversation = conv,
+                            messages = uiState.activeMessages,
+                            isSending = uiState.isSendingMessage,
+                            onBack = { navController.popBackStack() },
+                            onRefreshMessages = { viewModel.loadMessages(convId) },
+                            onSendMessage = { text -> viewModel.sendChatMessage(convId, text) },
+                            onActionMessage = viewModel::showMessage,
+                        )
                     }
                 }
             }

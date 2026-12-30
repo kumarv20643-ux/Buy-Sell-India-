@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -31,6 +32,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -62,23 +65,35 @@ import com.example.R
 import com.example.model.IndianCities
 import com.example.model.ItemCondition
 import com.example.model.MarketplaceCategory
+import com.example.model.UserLocation
 import com.example.model.formatInr
 import com.example.ui.components.CityPickerSheet
+import com.example.ui.theme.VerifiedEmerald
 
 @Composable
 fun SellProductScreen(
     defaultCity: String,
+    defaultPhone: String,
+    currentLocation: UserLocation?,
+    isFetchingLocation: Boolean,
     isSubmitting: Boolean,
+    isUploadingPhoto: Boolean,
+    onRequestLocation: () -> Unit,
+    onLocationDenied: () -> Unit,
     onPublish: (
+        selectedImageUri: Uri?,
         title: String,
         priceInr: Long,
         category: MarketplaceCategory,
         condition: ItemCondition,
         city: String,
         locality: String,
+        location: UserLocation?,
         brand: String,
         warrantyInfo: String,
         description: String,
+        sellerPhone: String?,
+        allowCalls: Boolean,
         negotiable: Boolean,
         featured: Boolean,
     ) -> Unit,
@@ -92,11 +107,12 @@ fun SellProductScreen(
     var priceText by remember { mutableStateOf("") }
     var locality by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var sellerPhone by remember(defaultPhone) { mutableStateOf(defaultPhone.filter { it.isDigit() }.take(10)) }
+    var allowCalls by remember { mutableStateOf(true) }
+    var tagGpsLocation by remember { mutableStateOf(currentLocation != null) }
     var category by remember { mutableStateOf(MarketplaceCategory.MOBILES) }
     var condition by remember { mutableStateOf(ItemCondition.LIKE_NEW) }
-    var city by remember {
-        mutableStateOf(defaultCity.takeIf { it != "All India" } ?: "Mumbai")
-    }
+    var city by remember { mutableStateOf(defaultCity.takeIf { it != "All India" } ?: "Mumbai") }
     var isNegotiable by remember { mutableStateOf(true) }
     var isFeatured by remember { mutableStateOf(false) }
     var showCitySheet by remember { mutableStateOf(false) }
@@ -104,12 +120,25 @@ fun SellProductScreen(
     var titleError by remember { mutableStateOf<String?>(null) }
     var priceError by remember { mutableStateOf<String?>(null) }
     var descriptionError by remember { mutableStateOf<String?>(null) }
+    var phoneError by remember { mutableStateOf<String?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        if (uri != null) {
-            selectedImageUri = uri
+        if (uri != null) selectedImageUri = uri
+    }
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            tagGpsLocation = true
+            onRequestLocation()
+        } else {
+            tagGpsLocation = false
+            onLocationDenied()
         }
     }
 
@@ -131,7 +160,7 @@ fun SellProductScreen(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Publishes live to Firestore so buyers across India can find it instantly.",
+                text = stringResource(R.string.sell_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -142,7 +171,7 @@ fun SellProductScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Optional local photo preview card
+            // Product Photo Upload Card (Supabase Storage)
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -162,7 +191,7 @@ fun SellProductScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(170.dp)
+                                    .height(190.dp)
                                     .clip(RoundedCornerShape(16.dp)),
                             ) {
                                 AsyncImage(
@@ -200,7 +229,7 @@ fun SellProductScreen(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(110.dp)
+                                    .height(120.dp)
                                     .testTag("sell_pick_photo_button")
                                     .clickable {
                                         photoPickerLauncher.launch(
@@ -217,11 +246,11 @@ fun SellProductScreen(
                                         imageVector = Icons.Outlined.AddAPhoto,
                                         contentDescription = stringResource(R.string.cd_pick_photo),
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(26.dp),
+                                        modifier = Modifier.size(28.dp),
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "Preview a photo (optional)",
+                                        text = stringResource(R.string.sell_photo_hint),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -229,7 +258,7 @@ fun SellProductScreen(
                             }
                         }
                         Text(
-                            text = "Note: Cloud image storage is not enabled yet, so listings display a styled category card to other buyers.",
+                            text = "Photo is compressed automatically and uploaded securely to Supabase Storage.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -288,10 +317,7 @@ fun SellProductScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
 
-                        Text(
-                            text = stringResource(R.string.sell_field_category),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        Text(text = stringResource(R.string.sell_field_category), style = MaterialTheme.typography.labelLarge)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(MarketplaceCategory.listingCategories) { item ->
                                 val selected = category == item
@@ -300,11 +326,7 @@ fun SellProductScreen(
                                     onClick = { category = item },
                                     label = { Text(item.label) },
                                     leadingIcon = {
-                                        Icon(
-                                            imageVector = item.icon,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
+                                        Icon(item.icon, contentDescription = null, modifier = Modifier.size(16.dp))
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -316,15 +338,11 @@ fun SellProductScreen(
                             }
                         }
 
-                        Text(
-                            text = stringResource(R.string.sell_field_condition),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        Text(text = stringResource(R.string.sell_field_condition), style = MaterialTheme.typography.labelLarge)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(ItemCondition.entries) { item ->
-                                val selected = condition == item
                                 FilterChip(
-                                    selected = selected,
+                                    selected = condition == item,
                                     onClick = { condition = item },
                                     label = { Text(item.label) },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -339,7 +357,7 @@ fun SellProductScreen(
                 }
             }
 
-            // Pricing & Location Card
+            // Pricing, Location & Contact Card
             item {
                 val parsedPrice = priceText.toLongOrNull()
                 Surface(
@@ -365,11 +383,8 @@ fun SellProductScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             isError = priceError != null,
                             supportingText = {
-                                if (priceError != null) {
-                                    Text(priceError!!)
-                                } else if (parsedPrice != null && parsedPrice > 0L) {
-                                    Text("Listed at ${formatInr(parsedPrice)}")
-                                }
+                                if (priceError != null) Text(priceError!!)
+                                else if (parsedPrice != null && parsedPrice > 0L) Text("Listed at ${formatInr(parsedPrice)}")
                             },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -382,10 +397,7 @@ fun SellProductScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(R.string.sell_field_negotiable),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                            Text(text = stringResource(R.string.sell_field_negotiable), style = MaterialTheme.typography.bodyLarge)
                             Switch(
                                 checked = isNegotiable,
                                 onCheckedChange = { isNegotiable = it },
@@ -413,23 +425,11 @@ fun SellProductScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Filled.LocationOn,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = city,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                        )
+                                        Text(city, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                                     }
-                                    Icon(
-                                        imageVector = Icons.Filled.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
 
@@ -443,6 +443,96 @@ fun SellProductScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("sell_locality_input"),
+                            )
+                        }
+
+                        // GPS Nearby Tagging Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (isFetchingLocation) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MyLocation,
+                                        contentDescription = null,
+                                        tint = if (tagGpsLocation && currentLocation != null) VerifiedEmerald else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Column {
+                                    Text(stringResource(R.string.sell_use_location), style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = if (tagGpsLocation && currentLocation != null) "GPS tagged for nearby buyers" else "Optional — helps local buyers find it",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (tagGpsLocation && currentLocation != null) VerifiedEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = tagGpsLocation,
+                                onCheckedChange = { enable ->
+                                    if (enable) {
+                                        locationLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                                            ),
+                                        )
+                                    } else {
+                                        tagGpsLocation = false
+                                    }
+                                },
+                                modifier = Modifier.testTag("sell_gps_switch"),
+                            )
+                        }
+
+                        // Call & WhatsApp Visibility
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sell_allow_calls),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(
+                                checked = allowCalls,
+                                onCheckedChange = {
+                                    allowCalls = it
+                                    phoneError = null
+                                },
+                                modifier = Modifier.testTag("sell_allow_calls_switch"),
+                            )
+                        }
+
+                        if (allowCalls) {
+                            OutlinedTextField(
+                                value = sellerPhone,
+                                onValueChange = {
+                                    sellerPhone = it.filter { ch -> ch.isDigit() }.take(10)
+                                    phoneError = null
+                                },
+                                label = { Text("Contact Mobile (+91)") },
+                                prefix = { Text("+91 ", fontWeight = FontWeight.SemiBold) },
+                                leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, contentDescription = null) },
+                                singleLine = true,
+                                isError = phoneError != null,
+                                supportingText = phoneError?.let { err -> { Text(err) } },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("sell_phone_input"),
                             )
                         }
                     }
@@ -485,10 +575,7 @@ fun SellProductScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.sell_field_featured),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
+                                Text(stringResource(R.string.sell_field_featured), style = MaterialTheme.typography.bodyLarge)
                                 Text(
                                     text = "Highlight in the home Featured carousel",
                                     style = MaterialTheme.typography.bodySmall,
@@ -526,28 +613,28 @@ fun SellProductScreen(
                             descriptionError = "Add a description (at least 10 characters)."
                             valid = false
                         }
+                        if (allowCalls && (sellerPhone.length != 10 || sellerPhone.first() !in '6'..'9')) {
+                            phoneError = "Enter a valid 10-digit mobile number or disable Call/WhatsApp."
+                            valid = false
+                        }
                         if (valid && amount != null) {
                             onPublish(
+                                selectedImageUri,
                                 trimmedTitle,
                                 amount,
                                 category,
                                 condition,
                                 city,
                                 locality,
+                                if (tagGpsLocation) currentLocation else null,
                                 brand,
                                 warrantyInfo,
                                 trimmedDesc,
+                                if (allowCalls) sellerPhone else null,
+                                allowCalls,
                                 isNegotiable,
                                 isFeatured,
                             )
-                            title = ""
-                            brand = ""
-                            warrantyInfo = ""
-                            priceText = ""
-                            locality = ""
-                            description = ""
-                            selectedImageUri = null
-                            isFeatured = false
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
@@ -557,22 +644,16 @@ fun SellProductScreen(
                         .testTag("sell_publish_button"),
                 ) {
                     if (isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = Color.White,
-                            strokeWidth = 2.5.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.5.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = stringResource(R.string.sell_submit),
+                            text = if (isUploadingPhoto) "Uploading photo…" else "Publishing…",
                             style = MaterialTheme.typography.titleMedium,
                         )
+                    } else {
+                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.sell_submit), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))

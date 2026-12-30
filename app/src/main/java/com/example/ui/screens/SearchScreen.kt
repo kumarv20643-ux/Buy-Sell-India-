@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +29,11 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -47,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -57,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.ItemCondition
 import com.example.model.MarketplaceCategory
+import com.example.model.NearbyRadiusOption
 import com.example.model.Product
 import com.example.model.SortOption
 import com.example.ui.components.CityPickerSheet
@@ -72,6 +79,9 @@ fun SearchScreen(
     onConditionSelect: (ItemCondition?) -> Unit,
     onSortSelect: (SortOption) -> Unit,
     onCitySelected: (String) -> Unit,
+    onRequestNearbyLocation: () -> Unit,
+    onNearbyDenied: () -> Unit,
+    onRadiusSelect: (NearbyRadiusOption) -> Unit,
     onResetFilters: () -> Unit,
     onProductClick: (String) -> Unit,
     onToggleWishlist: (Product) -> Unit,
@@ -80,6 +90,19 @@ fun SearchScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var showCitySheet by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
+    LocalContext.current
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            onRequestNearbyLocation()
+        } else {
+            onNearbyDenied()
+        }
+    }
 
     val results = uiState.searchResults
     val resultRows = remember(results) { results.chunked(2) }
@@ -194,6 +217,49 @@ fun SearchScreen(
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item {
+                    val hasGps = uiState.userLocation != null
+                    FilterChip(
+                        selected = hasGps,
+                        onClick = {
+                            locationLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                ),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(if (hasGps) R.string.search_location_on else R.string.search_near_me),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                        leadingIcon = {
+                            if (uiState.isFetchingLocation) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.MyLocation,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.primary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("search_near_me_button"),
+                    )
+                }
+
                 items(MarketplaceCategory.entries) { category ->
                     val selected = uiState.searchCategory == category
                     FilterChip(
@@ -221,6 +287,22 @@ fun SearchScreen(
                             .height(48.dp)
                             .testTag("search_cat_chip_${category.id}"),
                     )
+                }
+            }
+
+            // Radius chips shown when GPS location is active
+            if (uiState.userLocation != null) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(NearbyRadiusOption.entries) { radius ->
+                        FilterChip(
+                            selected = uiState.nearbyRadius == radius,
+                            onClick = { onRadiusSelect(radius) },
+                            label = { Text(radius.label, style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("search_radius_${radius.name.lowercase()}"),
+                        )
+                    }
                 }
             }
         }

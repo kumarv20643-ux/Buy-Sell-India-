@@ -59,6 +59,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.IndianCities
 import com.example.model.Product
+import com.example.model.formatDistanceKm
 import com.example.model.formatInr
 import com.example.ui.theme.FeaturedAmber
 import com.example.ui.theme.FeaturedAmberBg
@@ -72,10 +73,10 @@ fun ProductVisual(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val isInspection = LocalInspectionMode.current
-    val imageModel: Int? = product.imageRes
+    val imageModel: Any? = product.imageUrl ?: product.imageRes
     if (imageModel != null) {
-        val previewPainter = if (isInspection) {
-            painterResource(imageModel)
+        val previewPainter = if (isInspection && product.imageRes != null) {
+            painterResource(product.imageRes)
         } else {
             null
         }
@@ -442,7 +443,7 @@ fun ProductGridCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = product.city,
+                        text = product.distanceKm?.let { "${product.city} • ${formatDistanceKm(it)}" } ?: product.city,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

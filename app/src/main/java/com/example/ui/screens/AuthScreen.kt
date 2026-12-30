@@ -7,91 +7,92 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudDone
-import androidx.compose.material.icons.outlined.Login
-import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
-import coil.compose.AsyncImage
 import com.example.R
-import com.example.auth.attemptAutoSignIn
-import com.example.auth.onGoogleSignInClicked
+import com.example.model.IndianCities
+import com.example.ui.components.CityPickerSheet
 import com.example.ui.theme.DeepNavy
+import com.example.ui.theme.FeaturedAmber
+import com.example.ui.theme.FeaturedAmberBg
 import com.example.ui.theme.RoyalBlue
+import com.example.viewmodel.AuthUiState
 
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit,
+    uiState: AuthUiState,
+    onSignIn: (mobile: String, password: String) -> Unit,
+    onSignUp: (fullName: String, mobile: String, password: String, city: String) -> Unit,
+    onClearError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var modeTab by remember { mutableIntStateOf(0) } // 0 = Login, 1 = Signup
+    val isSignUp = modeTab == 1
+    val cities = remember { IndianCities.filterNot { it == "All India" } }
 
-    // Silent auto sign-in on startup (GetGoogleIdOption in its own request)
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = {},
-            scope = scope,
-        )
-    }
+    var fullName by remember { mutableStateOf("") }
+    var mobile by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var city by remember { mutableStateOf("Mumbai") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showCitySheet by remember { mutableStateOf(false) }
+    var localError by remember { mutableStateOf<String?>(null) }
 
-    val isInspection = LocalInspectionMode.current
-    val previewPainter = if (isInspection) {
-        painterResource(R.drawable.img_hero_banner_1798443663854)
-    } else {
-        null
-    }
+    val displayedError = localError ?: uiState.errorMessage
 
     Column(
         modifier = modifier
@@ -103,83 +104,77 @@ fun AuthScreen(
             )
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        // Brand Wordmark
         Column(
-            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ShoppingBag,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.brand_wordmark),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp,
-                    ),
-                    color = Color.White,
-                )
-            }
-
-            // Hero Artwork Card
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(24.dp)),
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
-                    model = R.drawable.img_hero_banner_1798443663854,
-                    contentDescription = stringResource(R.string.cd_hero_banner),
-                    placeholder = previewPainter,
-                    error = previewPainter,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                Icon(
+                    imageVector = Icons.Outlined.ShoppingBag,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp),
                 )
             }
+            Text(
+                text = stringResource(R.string.brand_wordmark),
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp,
+                ),
+                color = Color.White,
+            )
+            Text(
+                text = stringResource(
+                    if (isSignUp) R.string.auth_subtitle_signup else R.string.auth_subtitle_login,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.88f),
+                textAlign = TextAlign.Center,
+            )
+        }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+        if (!uiState.isSupabaseConfigured) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = FeaturedAmberBg,
+                border = BorderStroke(1.dp, FeaturedAmber.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = "Buy & Sell Across India",
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = "Sign in with Google to browse live listings, publish products, save favorites, and negotiate offers safely in real time.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.86f),
-                    textAlign = TextAlign.Center,
-                )
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = FeaturedAmber,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "Backend setup needed: add SUPABASE_URL and SUPABASE_ANON_KEY in Secrets (or GitHub Secrets for CI builds), then rebuild.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF78350F),
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Sign-in card
+        // Auth Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(28.dp),
@@ -187,26 +182,161 @@ fun AuthScreen(
             shadowElevation = 6.dp,
         ) {
             Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TrustFeatureRow(
-                    icon = Icons.Outlined.CloudDone,
-                    title = "Live Cloud Marketplace",
-                    subtitle = "Listings, wishlists & offers sync across devices.",
-                )
-                TrustFeatureRow(
-                    icon = Icons.Outlined.Verified,
-                    title = "Verified Seller Identity",
-                    subtitle = "Every account signs in securely with Google.",
-                )
-                TrustFeatureRow(
-                    icon = Icons.Outlined.Security,
-                    title = "Private Offers & Profiles",
-                    subtitle = "Your email, phone, and offers stay protected.",
+                PrimaryTabRow(
+                    selectedTabIndex = modeTab,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ) {
+                    Tab(
+                        selected = modeTab == 0,
+                        onClick = {
+                            modeTab = 0
+                            localError = null
+                            onClearError()
+                        },
+                        text = { Text(stringResource(R.string.auth_login)) },
+                        modifier = Modifier.testTag("auth_tab_login"),
+                    )
+                    Tab(
+                        selected = modeTab == 1,
+                        onClick = {
+                            modeTab = 1
+                            localError = null
+                            onClearError()
+                        },
+                        text = { Text(stringResource(R.string.auth_signup)) },
+                        modifier = Modifier.testTag("auth_tab_signup"),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = stringResource(if (isSignUp) R.string.auth_welcome_signup else R.string.auth_welcome_login),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                if (errorMessage != null) {
+                if (isSignUp) {
+                    OutlinedTextField(
+                        value = fullName,
+                        onValueChange = {
+                            fullName = it.take(80)
+                            localError = null
+                            onClearError()
+                        },
+                        label = { Text(stringResource(R.string.auth_full_name)) },
+                        leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_name_input"),
+                    )
+                }
+
+                OutlinedTextField(
+                    value = mobile,
+                    onValueChange = {
+                        mobile = it.filter { ch -> ch.isDigit() }.take(10)
+                        localError = null
+                        onClearError()
+                    },
+                    label = { Text(stringResource(R.string.auth_phone)) },
+                    prefix = { Text("+91 ", fontWeight = FontWeight.SemiBold) },
+                    leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, contentDescription = null) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("auth_mobile_input"),
+                )
+
+                if (isSignUp) {
+                    Surface(
+                        onClick = { showCitySheet = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("auth_city_selector"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Filled.LocationOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(city, style = MaterialTheme.typography.bodyLarge)
+                            }
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = {
+                        password = it.take(64)
+                        localError = null
+                        onClearError()
+                    },
+                    label = { Text(stringResource(R.string.auth_password)) },
+                    leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = stringResource(R.string.cd_toggle_password),
+                            )
+                        }
+                    },
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("auth_password_input"),
+                )
+
+                if (isSignUp) {
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = {
+                            confirmPassword = it.take(64)
+                            localError = null
+                            onClearError()
+                        },
+                        label = { Text(stringResource(R.string.auth_confirm_password)) },
+                        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_confirm_password_input"),
+                    )
+                }
+
+                if (displayedError != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.errorContainer,
@@ -214,7 +344,7 @@ fun AuthScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = errorMessage!!,
+                            text = displayedError,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(12.dp),
@@ -224,26 +354,31 @@ fun AuthScreen(
 
                 Button(
                     onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isLoading = false
-                            },
-                        )
+                        localError = null
+                        onClearError()
+                        if (mobile.length != 10 || mobile.first() !in '6'..'9') {
+                            localError = "Enter a valid 10-digit Indian mobile number."
+                            return@Button
+                        }
+                        if (password.length < 8) {
+                            localError = "Password must be at least 8 characters long."
+                            return@Button
+                        }
+                        if (isSignUp) {
+                            if (fullName.trim().length < 2) {
+                                localError = "Enter your full name."
+                                return@Button
+                            }
+                            if (password != confirmPassword) {
+                                localError = "Passwords do not match."
+                                return@Button
+                            }
+                            onSignUp(fullName.trim(), mobile, password, city)
+                        } else {
+                            onSignIn(mobile, password)
+                        }
                     },
-                    enabled = !isLoading,
+                    enabled = !uiState.isSubmitting && uiState.isSupabaseConfigured,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = RoyalBlue,
                         contentColor = Color.White,
@@ -252,68 +387,47 @@ fun AuthScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
-                        .testTag("google_sign_in_button"),
+                        .testTag("auth_submit_button"),
                 ) {
-                    if (isLoading) {
+                    if (uiState.isSubmitting) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(22.dp),
                             color = Color.White,
                             strokeWidth = 2.5.dp,
                         )
                     } else {
-                        Icon(
-                            imageVector = Icons.Outlined.Login,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Sign in with Google",
+                            text = stringResource(if (isSignUp) R.string.auth_submit_signup else R.string.auth_submit_login),
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
                 }
+
+                TextButton(
+                    onClick = {
+                        modeTab = if (isSignUp) 0 else 1
+                        localError = null
+                        onClearError()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Text(
+                        text = stringResource(if (isSignUp) R.string.auth_switch_to_login else R.string.auth_switch_to_signup),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
         }
     }
-}
 
-@Composable
-private fun TrustFeatureRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    if (showCitySheet) {
+        CityPickerSheet(
+            selectedCity = city,
+            cities = cities,
+            onCitySelected = { city = it },
+            onDismiss = { showCitySheet = false },
+        )
     }
 }

@@ -10,11 +10,32 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+/app/build
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+
+# Secrets & Environment
 .env
+*.env
+!.env.example
+
+# Keystores & Signing Credentials
+*.jks
+*.keystore
 debug.keystore
+my-upload-key.jks
+debug.keystore.base64
+
+# Legacy Firebase local configs (excluded from GitHub)
+app/google-services.json
+app/src/main/res/values/firebase_applet_config.xml
+
+# Build Artifacts
+*.apk
+*.aab
+
+# AI Studio & Logs
 .android-preview/
 *-debug.log

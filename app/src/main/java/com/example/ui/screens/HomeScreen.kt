@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.Badge
@@ -79,6 +80,7 @@ fun HomeScreen(
     onToggleWishlist: (Product) -> Unit,
     onSellClick: () -> Unit,
     onSavedClick: () -> Unit,
+    onRefreshClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showCitySheet by remember { mutableStateOf(false) }
@@ -147,6 +149,16 @@ fun HomeScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onRefreshClick,
+                            modifier = Modifier.testTag("home_refresh_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = stringResource(R.string.cd_refresh),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                         // Saved Wishlist Shortcut
                         IconButton(
                             onClick = onSavedClick,

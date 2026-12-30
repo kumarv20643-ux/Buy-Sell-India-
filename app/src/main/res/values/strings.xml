@@ -7,6 +7,7 @@
     <string name="nav_home">Home</string>
     <string name="nav_search">Search</string>
     <string name="nav_sell">Sell</string>
+    <string name="nav_chat">Chats</string>
     <string name="nav_profile">Profile</string>
 
     <!-- Common -->
@@ -23,6 +24,8 @@
     <string name="cd_toggle_password">Toggle password visibility</string>
     <string name="cd_pick_photo">Select product photo</string>
     <string name="cd_remove_photo">Remove selected photo</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_refresh">Refresh</string>
 
     <!-- Home -->
     <string name="home_search_hint">Search mobiles, bikes, laptops…</string>
@@ -40,41 +43,43 @@
     <string name="select_city_title">Choose Your City</string>
     <string name="all_india">All India</string>
 
-    <!-- Search -->
+    <!-- Search & Nearby -->
     <string name="search_title">Search Marketplace</string>
     <string name="search_placeholder">What are you looking for?</string>
     <string name="search_recent">Recent searches</string>
-    <string name="search_popular">Popular categories</string>
     <string name="search_empty_title">No matching listings</string>
-    <string name="search_empty_subtitle">Try a different keyword, clear your filters, or switch to All India.</string>
+    <string name="search_empty_subtitle">Try a different keyword, expand your radius, or switch to All India.</string>
     <string name="search_reset_filters">Reset filters</string>
-    <string name="sort_label">Sort</string>
+    <string name="search_near_me">Near Me</string>
+    <string name="search_location_on">GPS On</string>
     <string name="sort_newest">Newest first</string>
+    <string name="sort_nearest">Nearest first</string>
     <string name="sort_price_low">Price: Low to High</string>
     <string name="sort_price_high">Price: High to Low</string>
 
-    <!-- Product Details -->
+    <!-- Product Details & Contact -->
     <string name="details_specs_title">Key Details</string>
     <string name="details_description_title">Description</string>
     <string name="details_seller_title">Seller Information</string>
     <string name="details_similar_title">Similar Listings</string>
-    <string name="details_make_offer">Make an Offer</string>
+    <string name="details_make_offer">Make Offer</string>
     <string name="details_contact_seller">Buy Now</string>
+    <string name="details_call">Call</string>
+    <string name="details_whatsapp">WhatsApp</string>
+    <string name="details_chat">Chat</string>
     <string name="details_offer_title">Send an Offer</string>
     <string name="details_offer_hint">Your offer price (₹)</string>
     <string name="details_offer_note_hint">Add a short message for the seller</string>
     <string name="details_offer_submit">Send Offer</string>
-    <string name="details_offer_sent">Offer sent to seller</string>
     <string name="details_buy_title">Confirm Interest</string>
     <string name="details_buy_confirm">Send Buy Request</string>
     <string name="details_safety_tip">Meet in a public place and verify the item before payment.</string>
 
     <!-- Sell -->
     <string name="sell_title">Sell a Product</string>
-    <string name="sell_subtitle">Reach buyers in your city in under a minute</string>
+    <string name="sell_subtitle">Upload photos and reach nearby buyers across India</string>
     <string name="sell_photo_title">Product Photo</string>
-    <string name="sell_photo_hint">Tap to choose a photo from your device</string>
-    <string name="sell_photo_optional">Optional — a styled preview will be shown if skipped</string>
+    <string name="sell_photo_hint">Tap to choose a photo from your phone</string>
     <string name="sell_field_title">Product Title</string>
     <string name="sell_field_title_hint">e.g. OnePlus 12 256GB Flowy Emerald</string>
     <string name="sell_field_category">Category</string>
@@ -90,31 +95,34 @@
     <string name="sell_field_description">Description</string>
     <string name="sell_field_description_hint">Share age, condition, included accessories, or bill details…</string>
     <string name="sell_field_featured">Highlight as Featured listing</string>
+    <string name="sell_allow_calls">Show mobile number for Call &amp; WhatsApp</string>
+    <string name="sell_use_location">Tag GPS location for Nearby Search</string>
     <string name="sell_submit">Publish Listing</string>
-    <string name="sell_success">Listing published successfully!</string>
+
+    <!-- Chat -->
+    <string name="chat_title">Messages</string>
+    <string name="chat_empty_title">No conversations yet</string>
+    <string name="chat_empty_subtitle">Open any product and tap Chat to message the seller directly.</string>
+    <string name="chat_input_hint">Write a message…</string>
 
     <!-- Auth -->
     <string name="auth_login">Log In</string>
     <string name="auth_signup">Sign Up</string>
     <string name="auth_welcome_login">Welcome back</string>
     <string name="auth_welcome_signup">Create your account</string>
-    <string name="auth_subtitle_login">Sign in to manage listings, offers, and saved items.</string>
+    <string name="auth_subtitle_login">Sign in with your mobile number and password.</string>
     <string name="auth_subtitle_signup">Join buyers and sellers across India.</string>
     <string name="auth_full_name">Full Name</string>
-    <string name="auth_email">Email Address</string>
-    <string name="auth_phone">Mobile Number (+91)</string>
+    <string name="auth_phone">Mobile Number</string>
     <string name="auth_password">Password</string>
     <string name="auth_confirm_password">Confirm Password</string>
     <string name="auth_submit_login">Log In</string>
     <string name="auth_submit_signup">Create Account</string>
-    <string name="auth_session_note">Frontend preview session stored locally in this app.</string>
     <string name="auth_switch_to_signup">New to Buy Sell India? Sign Up</string>
     <string name="auth_switch_to_login">Already have an account? Log In</string>
 
     <!-- Profile -->
     <string name="profile_title">My Profile</string>
-    <string name="profile_guest_title">Your Marketplace Hub</string>
-    <string name="profile_guest_subtitle">Log in or create an account to post listings, track offers, and sync your preferences.</string>
     <string name="profile_tab_listings">My Listings</string>
     <string name="profile_tab_saved">Saved</string>
     <string name="profile_tab_offers">Offers</string>
@@ -123,11 +131,9 @@
     <string name="profile_stat_offers">Offers</string>
     <string name="profile_empty_listings">You haven\'t listed anything yet. Tap Sell to publish your first product.</string>
     <string name="profile_empty_saved">No saved items yet. Tap the heart on any listing to save it here.</string>
-    <string name="profile_empty_offers">No offers sent yet. Open a product and send an offer to the seller.</string>
+    <string name="profile_empty_offers">No offers yet. Open a product and send an offer to the seller.</string>
     <string name="profile_mark_sold">Mark Sold</string>
     <string name="profile_relist">Relist</string>
     <string name="profile_delete">Delete</string>
     <string name="profile_sign_out">Sign Out</string>
-    <string name="profile_default_city">Preferred City</string>
-    <string name="profile_guest_mode_label">Guest</string>
 </resources>
