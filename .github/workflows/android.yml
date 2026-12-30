@@ -48,16 +48,19 @@ jobs:
             SDKMANAGER="$(command -v sdkmanager)"
           fi
 
-          # Ensure all Android SDK licenses are accepted non-interactively
+          # Accept all Android SDK licenses non-interactively
           yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses > /dev/null 2>&1 || true
 
-          # Install required platform and build tools (allow AGP to auto-resolve exact build-tools patch if needed)
-          if ! yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platform-tools" "platforms;android-37" "build-tools;36.0.0"; then
-            echo "::warning::Retrying SDK install with platform-tools and platforms;android-37 only."
-            yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platform-tools" "platforms;android-37"
-          fi
+          # Install exact API 37 platform package (platforms;android-37.0) and build-tools
+          echo "Installing Android SDK packages: platform-tools, platforms;android-37.0, build-tools;37.0.0"
+          "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platform-tools" "platforms;android-37.0" || \
+            "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --channel=3 "platform-tools" "platforms;android-37.0"
 
-          # Re-accept any newly downloaded extension or preview licenses
+          "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "build-tools;37.0.0" || \
+            "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --channel=3 "build-tools;37.0.0" || \
+            "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "build-tools;36.0.0" || true
+
+          # Re-accept any newly downloaded licenses
           yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses > /dev/null 2>&1 || true
 
       - name: Setup Gradle Cache
