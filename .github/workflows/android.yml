@@ -71,13 +71,16 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ]; then
+          CLEAN_URL="$(printf '%s' "$SUPABASE_URL" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          CLEAN_KEY="$(printf '%s' "$SUPABASE_ANON_KEY" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          if [ -n "$CLEAN_URL" ] && [ -n "$CLEAN_KEY" ]; then
             {
-              echo "SUPABASE_URL=${SUPABASE_URL}"
-              echo "SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}"
+              printf 'SUPABASE_URL=%s\n' "$CLEAN_URL"
+              printf 'SUPABASE_ANON_KEY=%s\n' "$CLEAN_KEY"
             } > .env
+            echo "Supabase secrets configured for build."
           else
-            echo "::warning::SUPABASE_URL or SUPABASE_ANON_KEY secret is not set. Building Debug APK with unconfigured backend placeholders."
+            echo "::warning::SUPABASE_URL or SUPABASE_ANON_KEY GitHub Secret is missing! Login/Signup will be disabled in this APK until both secrets are added under Settings -> Secrets and variables -> Actions."
           fi
 
       - name: Configure Firebase google-services.json (Optional Secret)

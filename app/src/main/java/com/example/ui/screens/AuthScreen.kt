@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.SupabaseAuthClient
 import com.example.model.IndianCities
 import com.example.ui.components.CityPickerSheet
 import com.example.ui.theme.DeepNavy
@@ -240,7 +241,7 @@ fun AuthScreen(
                 OutlinedTextField(
                     value = mobile,
                     onValueChange = {
-                        mobile = it.filter { ch -> ch.isDigit() }.take(10)
+                        mobile = SupabaseAuthClient.sanitizeMobileDigits(it)
                         localError = null
                         onClearError()
                     },
