@@ -85,7 +85,7 @@ fun ProductDetailScreen(
     similarProducts: List<Product>,
     wishlistIds: Set<String>,
     onBack: () -> Unit,
-    onToggleWishlist: (String) -> Unit,
+    onToggleWishlist: (Product) -> Unit,
     onProductClick: (String) -> Unit,
     onSubmitOffer: (Long, String, OfferType) -> Unit,
     modifier: Modifier = Modifier,
@@ -123,50 +123,72 @@ fun ProductDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(
-                        onClick = { showOfferSheet = true },
-                        enabled = !product.isSold,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("detail_make_offer_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.LocalOffer,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.details_make_offer),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
+                    if (product.isOwnerListing) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (product.isSold) {
+                                        "Your listing • Marked Sold"
+                                    } else {
+                                        "This is your active listing"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { showOfferSheet = true },
+                            enabled = !product.isSold,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("detail_make_offer_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.LocalOffer,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.details_make_offer),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
 
-                    Button(
-                        onClick = { showBuySheet = true },
-                        enabled = !product.isSold,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .testTag("detail_buy_now_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ShoppingBag,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (product.isSold) {
-                                stringResource(R.string.badge_sold)
-                            } else {
-                                stringResource(R.string.details_contact_seller)
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                        )
+                        Button(
+                            onClick = { showBuySheet = true },
+                            enabled = !product.isSold,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .testTag("detail_buy_now_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ShoppingBag,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (product.isSold) {
+                                    stringResource(R.string.badge_sold)
+                                } else {
+                                    stringResource(R.string.details_contact_seller)
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                     }
                 }
             }
@@ -250,7 +272,7 @@ fun ProductDetailScreen(
                                 }
                             }
                             IconButton(
-                                onClick = { onToggleWishlist(product.id) },
+                                onClick = { onToggleWishlist(product) },
                                 modifier = Modifier.testTag("detail_wishlist_button"),
                             ) {
                                 Box(
@@ -529,32 +551,14 @@ fun ProductDetailScreen(
                                     }
                                 }
                                 Text(
-                                    text = "${seller.memberSince} • ${seller.city} • ${seller.listingsCount} listings",
+                                    text = if (seller.isVerified) {
+                                        "Verified Google Account • ${seller.city}"
+                                    } else {
+                                        "Seller in ${seller.city}"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = FeaturedAmberBg,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Star,
-                                        contentDescription = null,
-                                        tint = FeaturedAmber,
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = seller.rating.toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = FeaturedAmber,
-                                    )
-                                }
                             }
                         }
 
@@ -606,7 +610,7 @@ fun ProductDetailScreen(
                                     product = item,
                                     isWishlisted = wishlistIds.contains(item.id),
                                     onClick = { onProductClick(item.id) },
-                                    onToggleWishlist = { onToggleWishlist(item.id) },
+                                    onToggleWishlist = { onToggleWishlist(item) },
                                 )
                             }
                         }

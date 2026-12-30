@@ -19,27 +19,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalOffer
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,20 +55,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.IndianCities
 import com.example.model.OfferRecord
+import com.example.model.OfferStatus
 import com.example.model.Product
+import com.example.model.UserProfile
 import com.example.model.formatInr
 import com.example.ui.components.CityPickerSheet
 import com.example.ui.components.ProductVisual
 import com.example.ui.theme.AlertCrimson
+import com.example.ui.theme.AlertCrimsonBg
 import com.example.ui.theme.DeepNavy
+import com.example.ui.theme.FeaturedAmber
+import com.example.ui.theme.FeaturedAmberBg
 import com.example.ui.theme.RoyalBlue
 import com.example.ui.theme.VerifiedEmerald
 import com.example.ui.theme.VerifiedEmeraldBg
@@ -74,19 +86,20 @@ import com.example.viewmodel.MarketplaceUiState
 fun ProfileScreen(
     uiState: MarketplaceUiState,
     initialTab: Int = 0,
-    onLoginClick: () -> Unit,
-    onSignUpClick: () -> Unit,
     onSignOutClick: () -> Unit,
+    onUpdateProfile: (name: String, phone: String, city: String, onDone: () -> Unit) -> Unit,
     onCitySelected: (String) -> Unit,
     onProductClick: (String) -> Unit,
-    onToggleWishlist: (String) -> Unit,
-    onToggleSold: (String) -> Unit,
+    onToggleWishlist: (Product) -> Unit,
+    onToggleSold: (Product) -> Unit,
     onDeleteListing: (String) -> Unit,
+    onRespondOffer: (offerId: String, accept: Boolean) -> Unit,
     onSellClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
     var showCitySheet by remember { mutableStateOf(false) }
+    var showEditSheet by remember { mutableStateOf(false) }
 
     val user = uiState.currentUser
     val ownerListings = uiState.ownerListings
@@ -100,24 +113,38 @@ fun ProfileScreen(
         contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Profile Header Banner
+        // Real Authenticated Header
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(DeepNavy, RoyalBlue),
-                        ),
-                    )
+                    .background(Brush.linearGradient(listOf(DeepNavy, RoyalBlue)))
                     .padding(horizontal = 20.dp, vertical = 22.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.profile_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.profile_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                        )
+                        if (user != null) {
+                            IconButton(
+                                onClick = { showEditSheet = true },
+                                modifier = Modifier.testTag("profile_edit_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "Edit profile",
+                                    tint = Color.White,
+                                )
+                            }
+                        }
+                    }
 
                     if (user != null) {
                         Row(
@@ -144,110 +171,40 @@ fun ProfileScreen(
                                         style = MaterialTheme.typography.titleLarge,
                                         color = Color.White,
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(
-                                        imageVector = Icons.Outlined.Verified,
-                                        contentDescription = stringResource(R.string.cd_verified_seller),
-                                        tint = Color(0xFF7CF5C5),
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    if (user.isVerified) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.Outlined.Verified,
+                                            contentDescription = stringResource(R.string.cd_verified_seller),
+                                            tint = Color(0xFF7CF5C5),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = "${user.email} • +91 ${user.phone}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                )
-                                Text(
-                                    text = "${user.city} • ${user.memberSince}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.72f),
-                                )
-                            }
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(54.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Person,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(28.dp),
-                                    )
-                                }
-                                Column {
+                                if (user.email.isNotBlank()) {
                                     Text(
-                                        text = stringResource(R.string.profile_guest_title),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = Color.White,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.profile_guest_subtitle),
+                                        text = user.email,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.82f),
+                                        color = Color.White.copy(alpha = 0.85f),
                                     )
                                 }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(
-                                    onClick = onLoginClick,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color.White,
-                                        contentColor = RoyalBlue,
-                                    ),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("profile_login_button"),
-                                ) {
-                                    Text(stringResource(R.string.auth_login))
-                                }
-                                OutlinedButton(
-                                    onClick = onSignUpClick,
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("profile_signup_button"),
-                                ) {
-                                    Text(stringResource(R.string.auth_signup))
-                                }
+                                val phoneLabel = if (user.phone.isNotBlank()) " • +91 ${user.phone}" else ""
+                                Text(
+                                    text = "${user.city}$phoneLabel",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                )
                             }
                         }
                     }
 
-                    // Stats row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        ProfileStatTile(
-                            value = ownerListings.size.toString(),
-                            label = stringResource(R.string.profile_stat_listings),
-                            modifier = Modifier.weight(1f),
-                        )
-                        ProfileStatTile(
-                            value = savedProducts.size.toString(),
-                            label = stringResource(R.string.profile_stat_saved),
-                            modifier = Modifier.weight(1f),
-                        )
-                        ProfileStatTile(
-                            value = offers.size.toString(),
-                            label = stringResource(R.string.profile_stat_offers),
-                            modifier = Modifier.weight(1f),
-                        )
+                        ProfileStatTile(ownerListings.size.toString(), stringResource(R.string.profile_stat_listings), Modifier.weight(1f))
+                        ProfileStatTile(savedProducts.size.toString(), stringResource(R.string.profile_stat_saved), Modifier.weight(1f))
+                        ProfileStatTile(offers.size.toString(), stringResource(R.string.profile_stat_offers), Modifier.weight(1f))
                     }
                 }
             }
@@ -289,7 +246,6 @@ fun ProfileScreen(
             }
         }
 
-        // Tab content
         when (selectedTab) {
             0 -> {
                 if (ownerListings.isEmpty()) {
@@ -306,7 +262,7 @@ fun ProfileScreen(
                         OwnerListingRow(
                             product = listing,
                             onClick = { onProductClick(listing.id) },
-                            onToggleSold = { onToggleSold(listing.id) },
+                            onToggleSold = { onToggleSold(listing) },
                             onDelete = { onDeleteListing(listing.id) },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
@@ -327,7 +283,7 @@ fun ProfileScreen(
                         SavedProductRow(
                             product = product,
                             onClick = { onProductClick(product.id) },
-                            onRemove = { onToggleWishlist(product.id) },
+                            onRemove = { onToggleWishlist(product) },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
@@ -346,7 +302,9 @@ fun ProfileScreen(
                     items(offers, key = { it.id }) { offer ->
                         OfferHistoryRow(
                             offer = offer,
-                            onClick = { onProductClick(offer.productId) },
+                            onClick = { onProductClick(offer.listingId) },
+                            onAccept = { onRespondOffer(offer.id, true) },
+                            onDecline = { onRespondOffer(offer.id, false) },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
@@ -354,7 +312,7 @@ fun ProfileScreen(
             }
         }
 
-        // Account Settings
+        // Settings Card
         item {
             Surface(
                 modifier = Modifier
@@ -381,7 +339,7 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.profile_default_city),
+                                text = "Browse Filter City",
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
@@ -397,28 +355,26 @@ fun ProfileScreen(
                         )
                     }
 
-                    if (user != null) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onSignOutClick)
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                                .testTag("profile_sign_out_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                contentDescription = null,
-                                tint = AlertCrimson,
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = stringResource(R.string.profile_sign_out),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = AlertCrimson,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onSignOutClick)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("profile_sign_out_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Logout,
+                            contentDescription = null,
+                            tint = AlertCrimson,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.profile_sign_out),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = AlertCrimson,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
@@ -430,6 +386,18 @@ fun ProfileScreen(
             selectedCity = uiState.selectedCity,
             onCitySelected = onCitySelected,
             onDismiss = { showCitySheet = false },
+        )
+    }
+
+    if (showEditSheet && user != null) {
+        EditProfileSheet(
+            user = user,
+            onDismiss = { showEditSheet = false },
+            onSave = { name, phone, city ->
+                onUpdateProfile(name, phone, city) {
+                    showEditSheet = false
+                }
+            },
         )
     }
 }
@@ -591,8 +559,16 @@ private fun SavedProductRow(
 private fun OfferHistoryRow(
     offer: OfferRecord,
     onClick: () -> Unit,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val (statusBg, statusFg) = when (offer.status) {
+        OfferStatus.ACCEPTED -> VerifiedEmeraldBg to VerifiedEmerald
+        OfferStatus.DECLINED -> AlertCrimsonBg to AlertCrimson
+        OfferStatus.PENDING -> FeaturedAmberBg to FeaturedAmber
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -607,16 +583,29 @@ private fun OfferHistoryRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = VerifiedEmeraldBg,
-                ) {
-                    Text(
-                        text = offer.type.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = VerifiedEmerald,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            text = if (offer.isIncoming) "Incoming" else "Sent",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = statusBg,
+                    ) {
+                        Text(
+                            text = offer.status.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusFg,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                 }
                 Text(
                     text = offer.timestampLabel,
@@ -636,17 +625,44 @@ private fun OfferHistoryRow(
                 color = MaterialTheme.colorScheme.primary,
             )
             Text(
-                text = offer.message,
+                text = if (offer.isIncoming) "From ${offer.buyerName}: ${offer.message}" else "To ${offer.sellerName}: ${offer.message}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            if (offer.isIncoming && offer.status == OfferStatus.PENDING) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onDecline,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("offer_decline_${offer.id}"),
+                    ) {
+                        Text("Decline", color = AlertCrimson)
+                    }
+                    Button(
+                        onClick = onAccept,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("offer_accept_${offer.id}"),
+                    ) {
+                        Text("Accept")
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun ProfileEmptyState(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     message: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
@@ -685,5 +701,92 @@ private fun ProfileEmptyState(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditProfileSheet(
+    user: UserProfile,
+    onDismiss: () -> Unit,
+    onSave: (name: String, phone: String, city: String) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val cities = remember { IndianCities.filterNot { it == "All India" } }
+    var name by remember { mutableStateOf(user.name) }
+    var phone by remember { mutableStateOf(user.phone) }
+    var city by remember { mutableStateOf(user.city.ifBlank { "Mumbai" }) }
+    var showCitySheet by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Edit Profile", style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(80) },
+                label = { Text(stringResource(R.string.auth_full_name)) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { phone = it.filter { ch -> ch.isDigit() }.take(10) },
+                label = { Text(stringResource(R.string.auth_phone)) },
+                prefix = { Text("+91 ") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Surface(
+                onClick = { showCitySheet = true },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(city, style = MaterialTheme.typography.bodyLarge)
+                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Button(
+                onClick = { onSave(name.trim(), phone.trim(), city) },
+                enabled = name.trim().isNotEmpty(),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+            ) {
+                Text("Save Changes")
+            }
+        }
+    }
+
+    if (showCitySheet) {
+        CityPickerSheet(
+            selectedCity = city,
+            cities = cities,
+            onCitySelected = { city = it },
+            onDismiss = { showCitySheet = false },
+        )
     }
 }

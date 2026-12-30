@@ -34,16 +34,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -51,6 +58,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.auth.authStateFlow
+import com.example.auth.signOutFromApp
+import com.example.data.MarketplaceRepository
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProductDetailScreen
@@ -59,6 +69,10 @@ import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SellProductScreen
 import com.example.ui.theme.BuySellIndiaTheme
 import com.example.viewmodel.MarketplaceViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 private data class BottomNavTab(
     val route: String,
@@ -74,10 +88,8 @@ private object Routes {
     const val SELL = "sell"
     const val PROFILE = "profile"
     const val PRODUCT_DETAIL = "product_detail/{productId}"
-    const val AUTH = "auth/{mode}"
 
     fun productDetail(productId: String) = "product_detail/$productId"
-    fun auth(mode: String) = "auth/$mode"
 }
 
 private val TopLevelTabs = listOf(
@@ -93,16 +105,57 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BuySellIndiaTheme {
-                BuySellIndiaApp()
+                AppAuthGate()
             }
         }
     }
 }
 
 @Composable
-fun BuySellIndiaApp(
-    viewModel: MarketplaceViewModel = viewModel(),
-) {
+fun AppAuthGate() {
+    val auth = remember { Firebase.auth }
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+
+    if (user == null) {
+        AuthScreen(onAuthSuccess = {})
+    } else {
+        key(user.uid) {
+            AuthenticatedMarketplaceApp(user = user)
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedMarketplaceApp(user: FirebaseUser) {
+    val uid = user.uid
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val viewModel: MarketplaceViewModel = viewModel(
+        key = uid,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                MarketplaceViewModel(
+                    repository = MarketplaceRepository(db),
+                    currentUserId = uid,
+                    initialDisplayName = user.displayName?.takeIf { it.isNotBlank() }
+                        ?: user.email?.substringBefore("@")
+                        ?: "Marketplace User",
+                    initialEmail = user.email.orEmpty(),
+                    initialPhotoUrl = user.photoUrl?.toString(),
+                    initialEmailVerified = user.isEmailVerified,
+                )
+            }
+        },
+    )
+
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -117,6 +170,14 @@ fun BuySellIndiaApp(
         if (message != null) {
             snackbarHostState.showSnackbar(message)
             viewModel.clearBannerMessage()
+        }
+    }
+
+    LaunchedEffect(uiState.errorMessage) {
+        val err = uiState.errorMessage
+        if (err != null) {
+            snackbarHostState.showSnackbar(err)
+            viewModel.clearErrorMessage()
         }
     }
 
@@ -150,9 +211,7 @@ fun BuySellIndiaApp(
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = {
-                                    if (tab.route == Routes.PROFILE) {
-                                        profileInitialTab = 0
-                                    }
+                                    if (tab.route == Routes.PROFILE) profileInitialTab = 0
                                     navigateToTopLevel(tab.route)
                                 },
                                 icon = {
@@ -187,17 +246,13 @@ fun BuySellIndiaApp(
                     .padding(innerPadding),
             ) {
                 if (showTopLevelNav && useNavRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                         TopLevelTabs.forEach { tab ->
                             val selected = currentRoute == tab.route
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = {
-                                    if (tab.route == Routes.PROFILE) {
-                                        profileInitialTab = 0
-                                    }
+                                    if (tab.route == Routes.PROFILE) profileInitialTab = 0
                                     navigateToTopLevel(tab.route)
                                 },
                                 icon = {
@@ -259,9 +314,10 @@ fun BuySellIndiaApp(
 
                     composable(Routes.SELL) {
                         SellProductScreen(
-                            defaultCity = uiState.selectedCity,
-                            onPublish = { title, price, category, condition, city, locality, brand, desc, neg, feat, uri ->
-                                val created = viewModel.publishListing(
+                            defaultCity = uiState.currentUser?.city ?: uiState.selectedCity,
+                            isSubmitting = uiState.isSubmitting,
+                            onPublish = { title, price, category, condition, city, locality, brand, warranty, desc, neg, feat ->
+                                viewModel.publishListing(
                                     title = title,
                                     priceInr = price,
                                     category = category,
@@ -269,12 +325,14 @@ fun BuySellIndiaApp(
                                     city = city,
                                     locality = locality,
                                     brand = brand,
+                                    warrantyInfo = warranty,
                                     description = desc,
-                                    isNegotiable = neg,
-                                    isFeatured = feat,
-                                    imageUri = uri,
+                                    negotiable = neg,
+                                    featured = feat,
+                                    onCreated = { createdId ->
+                                        navController.navigate(Routes.productDetail(createdId))
+                                    },
                                 )
-                                navController.navigate(Routes.productDetail(created.id))
                             },
                         )
                     }
@@ -283,9 +341,10 @@ fun BuySellIndiaApp(
                         ProfileScreen(
                             uiState = uiState,
                             initialTab = profileInitialTab,
-                            onLoginClick = { navController.navigate(Routes.auth("login")) },
-                            onSignUpClick = { navController.navigate(Routes.auth("signup")) },
-                            onSignOutClick = viewModel::signOut,
+                            onSignOutClick = {
+                                signOutFromApp(credentialManager, scope)
+                            },
+                            onUpdateProfile = viewModel::updateProfile,
                             onCitySelected = viewModel::selectCity,
                             onProductClick = { productId ->
                                 navController.navigate(Routes.productDetail(productId))
@@ -293,6 +352,7 @@ fun BuySellIndiaApp(
                             onToggleWishlist = viewModel::toggleWishlist,
                             onToggleSold = viewModel::toggleListingSold,
                             onDeleteListing = viewModel::deleteListing,
+                            onRespondOffer = viewModel::respondToOffer,
                             onSellClick = { navigateToTopLevel(Routes.SELL) },
                         )
                     }
@@ -303,6 +363,7 @@ fun BuySellIndiaApp(
                     ) { entry ->
                         val productId = entry.arguments?.getString("productId").orEmpty()
                         val product = uiState.products.find { it.id == productId }
+                            ?: uiState.myListings.find { it.id == productId }
                         if (product != null) {
                             val similar = remember(uiState.products, product.id) {
                                 uiState.products.filter {
@@ -326,26 +387,6 @@ fun BuySellIndiaApp(
                                 },
                             )
                         }
-                    }
-
-                    composable(
-                        route = Routes.AUTH,
-                        arguments = listOf(navArgument("mode") { type = NavType.StringType }),
-                    ) { entry ->
-                        val mode = entry.arguments?.getString("mode") ?: "login"
-                        AuthScreen(
-                            startInSignUp = mode == "signup",
-                            defaultCity = uiState.selectedCity,
-                            onBack = { navController.popBackStack() },
-                            onLoginSuccess = { identifier ->
-                                viewModel.login(identifier)
-                                navController.popBackStack()
-                            },
-                            onSignUpSuccess = { name, email, phone, city ->
-                                viewModel.signUp(name, email, phone, city)
-                                navController.popBackStack()
-                            },
-                        )
                     }
                 }
             }

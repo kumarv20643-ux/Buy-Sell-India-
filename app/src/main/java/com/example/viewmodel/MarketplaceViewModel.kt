@@ -1,35 +1,59 @@
 package com.example.viewmodel
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
-import com.example.data.MarketplaceData
+import androidx.lifecycle.viewModelScope
+import com.example.data.MarketplaceRepository
+import com.example.data.extractFirestoreRootError
+import com.example.model.FirestoreListing
+import com.example.model.FirestoreOffer
+import com.example.model.FirestoreUserProfile
+import com.example.model.FirestoreWishlistItem
 import com.example.model.ItemCondition
 import com.example.model.MarketplaceCategory
 import com.example.model.OfferRecord
 import com.example.model.OfferType
 import com.example.model.Product
-import com.example.model.Seller
 import com.example.model.SortOption
 import com.example.model.UserProfile
+import com.example.model.toDomain
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import java.util.UUID
+import kotlinx.coroutines.launch
 
-data class MarketplaceUiState(
-    val products: List<Product> = MarketplaceData.initialProducts(),
-    val wishlistIds: Set<String> = setOf("p_1", "p_3"),
-    val offers: List<OfferRecord> = emptyList(),
+data class MarketplaceFilters(
     val selectedCity: String = "All India",
     val selectedHomeCategory: MarketplaceCategory = MarketplaceCategory.ALL,
     val searchQuery: String = "",
     val searchCategory: MarketplaceCategory = MarketplaceCategory.ALL,
     val searchCondition: ItemCondition? = null,
     val sortOption: SortOption = SortOption.NEWEST,
-    val recentSearches: List<String> = listOf("iPhone 15", "Electric scooter", "Laptop", "Office chair"),
+    val recentSearches: List<String> = emptyList(),
+)
+
+data class MarketplaceUiState(
+    val isLoading: Boolean = true,
+    val errorMessage: String? = null,
+    val products: List<Product> = emptyList(),
+    val myListings: List<Product> = emptyList(),
+    val wishlistItems: List<FirestoreWishlistItem> = emptyList(),
+    val wishlistIds: Set<String> = emptySet(),
+    val sentOffers: List<OfferRecord> = emptyList(),
+    val receivedOffers: List<OfferRecord> = emptyList(),
+    val selectedCity: String = "All India",
+    val selectedHomeCategory: MarketplaceCategory = MarketplaceCategory.ALL,
+    val searchQuery: String = "",
+    val searchCategory: MarketplaceCategory = MarketplaceCategory.ALL,
+    val searchCondition: ItemCondition? = null,
+    val sortOption: SortOption = SortOption.NEWEST,
+    val recentSearches: List<String> = emptyList(),
     val currentUser: UserProfile? = null,
     val bannerMessage: String? = null,
+    val isSubmitting: Boolean = false,
 ) {
     val featuredProducts: List<Product>
         get() = products
@@ -68,32 +92,180 @@ data class MarketplaceUiState(
         }
 
     val ownerListings: List<Product>
-        get() = products.filter { it.isOwnerListing }.sortedByDescending { it.postedTimestamp }
+        get() = myListings.sortedByDescending { it.postedTimestamp }
 
     val savedProducts: List<Product>
-        get() = products.filter { wishlistIds.contains(it.id) }
+        get() {
+            val byId = (products + myListings).associateBy { it.id }
+            return wishlistItems.mapNotNull { item -> byId[item.listingId] }
+        }
+
+    val offers: List<OfferRecord>
+        get() = (receivedOffers + sentOffers).sortedByDescending { it.createdTimestamp }
 }
 
-class MarketplaceViewModel : ViewModel() {
+private data class StreamBundle(
+    val active: List<FirestoreListing>,
+    val mine: List<FirestoreListing>,
+    val wishlist: List<FirestoreWishlistItem>,
+    val sentOffers: List<FirestoreOffer>,
+    val receivedOffers: List<FirestoreOffer>,
+    val profile: FirestoreUserProfile?,
+)
 
-    private val _uiState = MutableStateFlow(MarketplaceUiState())
-    val uiState: StateFlow<MarketplaceUiState> = _uiState.asStateFlow()
+class MarketplaceViewModel(
+    private val repository: MarketplaceRepository,
+    private val currentUserId: String,
+    private val initialDisplayName: String,
+    private val initialEmail: String,
+    private val initialPhotoUrl: String?,
+    private val initialEmailVerified: Boolean,
+) : ViewModel() {
+
+    private val filters = MutableStateFlow(MarketplaceFilters())
+    private val bannerMessage = MutableStateFlow<String?>(null)
+    private val isSubmitting = MutableStateFlow(false)
+    private val streamError = MutableStateFlow<String?>(null)
+
+    private val activeListingsFlow = repository.observeActiveListings(currentUserId)
+        .catch { error ->
+            val root = extractFirestoreRootError(error) ?: throw error
+            streamError.value = root.localizedMessage ?: "Failed to load listings."
+            emit(emptyList())
+        }
+
+    private val myListingsFlow = repository.observeMyListings(currentUserId)
+        .catch { error ->
+            val root = extractFirestoreRootError(error) ?: throw error
+            streamError.value = root.localizedMessage ?: "Failed to load your listings."
+            emit(emptyList())
+        }
+
+    private val wishlistFlow = repository.observeWishlist(currentUserId)
+        .catch { error ->
+            val root = extractFirestoreRootError(error) ?: throw error
+            streamError.value = root.localizedMessage ?: "Failed to load saved items."
+            emit(emptyList())
+        }
+
+    private val sentOffersFlow = repository.observeSentOffers(currentUserId)
+        .catch { error ->
+            val root = extractFirestoreRootError(error) ?: throw error
+            streamError.value = root.localizedMessage ?: "Failed to load sent offers."
+            emit(emptyList())
+        }
+
+    private val receivedOffersFlow = repository.observeReceivedOffers(currentUserId)
+        .catch { error ->
+            val root = extractFirestoreRootError(error) ?: throw error
+            streamError.value = root.localizedMessage ?: "Failed to load incoming offers."
+            emit(emptyList())
+        }
+
+    private val profileFlow = repository.observeUserProfile(currentUserId)
+        .catch { error ->
+            val root = extractFirestoreRootError(error) ?: throw error
+            streamError.value = root.localizedMessage ?: "Failed to load profile."
+            emit(null)
+        }
+
+    private val dataBundle = combine(
+        combine(activeListingsFlow, myListingsFlow, wishlistFlow) { a, m, w -> Triple(a, m, w) },
+        combine(sentOffersFlow, receivedOffersFlow, profileFlow) { s, r, p -> Triple(s, r, p) },
+    ) { first, second ->
+        StreamBundle(
+            active = first.first,
+            mine = first.second,
+            wishlist = first.third,
+            sentOffers = second.first,
+            receivedOffers = second.second,
+            profile = second.third,
+        )
+    }
+
+    val uiState: StateFlow<MarketplaceUiState> = combine(
+        dataBundle,
+        filters,
+        bannerMessage,
+        isSubmitting,
+        streamError,
+    ) { bundle, f, banner, submitting, error ->
+        val profile = UserProfile(
+            userId = currentUserId,
+            name = bundle.profile?.displayName?.ifBlank { initialDisplayName } ?: initialDisplayName,
+            email = bundle.profile?.email ?: initialEmail,
+            phone = bundle.profile?.phone.orEmpty(),
+            city = bundle.profile?.city?.ifBlank { "Mumbai" } ?: "Mumbai",
+            photoUrl = bundle.profile?.photoUrl ?: initialPhotoUrl,
+            isVerified = initialEmailVerified,
+        )
+        val activeProducts = bundle.active.map { it.toDomain(currentUserId) }
+        val mineProducts = bundle.mine.map { it.toDomain(currentUserId) }
+        val sent = bundle.sentOffers.map { it.toDomain(currentUserId) }
+        val received = bundle.receivedOffers.map { it.toDomain(currentUserId) }
+
+        MarketplaceUiState(
+            isLoading = false,
+            errorMessage = error,
+            products = activeProducts,
+            myListings = mineProducts,
+            wishlistItems = bundle.wishlist,
+            wishlistIds = bundle.wishlist.map { it.listingId }.toSet(),
+            sentOffers = sent,
+            receivedOffers = received,
+            selectedCity = f.selectedCity,
+            selectedHomeCategory = f.selectedHomeCategory,
+            searchQuery = f.searchQuery,
+            searchCategory = f.searchCategory,
+            searchCondition = f.searchCondition,
+            sortOption = f.sortOption,
+            recentSearches = f.recentSearches,
+            currentUser = profile,
+            bannerMessage = banner,
+            isSubmitting = submitting,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = MarketplaceUiState(
+            isLoading = true,
+            currentUser = UserProfile(
+                userId = currentUserId,
+                name = initialDisplayName,
+                email = initialEmail,
+                phone = "",
+                city = "Mumbai",
+                photoUrl = initialPhotoUrl,
+                isVerified = initialEmailVerified,
+            ),
+        ),
+    )
+
+    init {
+        viewModelScope.launch {
+            repository.ensureUserProfile(
+                displayName = initialDisplayName,
+                email = initialEmail.takeIf { it.isNotBlank() },
+                photoUrl = initialPhotoUrl,
+            )
+        }
+    }
 
     fun selectCity(city: String) {
-        _uiState.update { it.copy(selectedCity = city) }
+        filters.update { it.copy(selectedCity = city) }
     }
 
     fun selectHomeCategory(category: MarketplaceCategory) {
-        _uiState.update { it.copy(selectedHomeCategory = category) }
+        filters.update { it.copy(selectedHomeCategory = category) }
     }
 
     fun updateSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        filters.update { it.copy(searchQuery = query) }
     }
 
     fun submitSearchQuery(query: String) {
         val trimmed = query.trim()
-        _uiState.update { state ->
+        filters.update { state ->
             val updatedRecent = if (trimmed.isNotEmpty()) {
                 (listOf(trimmed) + state.recentSearches.filterNot { it.equals(trimmed, ignoreCase = true) }).take(6)
             } else {
@@ -104,21 +276,21 @@ class MarketplaceViewModel : ViewModel() {
     }
 
     fun selectSearchCategory(category: MarketplaceCategory) {
-        _uiState.update { it.copy(searchCategory = category) }
+        filters.update { it.copy(searchCategory = category) }
     }
 
     fun selectSearchCondition(condition: ItemCondition?) {
-        _uiState.update { state ->
+        filters.update { state ->
             state.copy(searchCondition = if (state.searchCondition == condition) null else condition)
         }
     }
 
     fun selectSortOption(sortOption: SortOption) {
-        _uiState.update { it.copy(sortOption = sortOption) }
+        filters.update { it.copy(sortOption = sortOption) }
     }
 
     fun resetSearchFilters() {
-        _uiState.update {
+        filters.update {
             it.copy(
                 searchQuery = "",
                 searchCategory = MarketplaceCategory.ALL,
@@ -130,7 +302,7 @@ class MarketplaceViewModel : ViewModel() {
     }
 
     fun openCategoryInSearch(category: MarketplaceCategory) {
-        _uiState.update {
+        filters.update {
             it.copy(
                 searchCategory = category,
                 searchQuery = "",
@@ -139,19 +311,20 @@ class MarketplaceViewModel : ViewModel() {
         }
     }
 
-    fun toggleWishlist(productId: String) {
-        _uiState.update { state ->
-            val updated = if (state.wishlistIds.contains(productId)) {
-                state.wishlistIds - productId
-            } else {
-                state.wishlistIds + productId
-            }
-            state.copy(wishlistIds = updated)
-        }
+    fun findProduct(productId: String): Product? {
+        val state = uiState.value
+        return state.products.find { it.id == productId }
+            ?: state.myListings.find { it.id == productId }
     }
 
-    fun getProductById(productId: String): Product? {
-        return _uiState.value.products.find { it.id == productId }
+    fun toggleWishlist(product: Product) {
+        val currentlySaved = uiState.value.wishlistIds.contains(product.id)
+        viewModelScope.launch {
+            val result = repository.toggleWishlist(product, currentlySaved)
+            result.onFailure { err ->
+                bannerMessage.value = err.localizedMessage ?: "Unable to update wishlist."
+            }
+        }
     }
 
     fun submitOffer(
@@ -160,27 +333,41 @@ class MarketplaceViewModel : ViewModel() {
         message: String,
         type: OfferType,
     ) {
-        val record = OfferRecord(
-            id = "off_${UUID.randomUUID()}",
-            productId = product.id,
-            productTitle = product.title,
-            offeredPriceInr = offeredPriceInr,
-            askingPriceInr = product.priceInr,
-            message = message.trim().ifEmpty {
-                if (type == OfferType.BUY_REQUEST) "Interested to buy right away." else "Please let me know if this works."
-            },
-            type = type,
-            timestampLabel = "Just now",
-        )
-        _uiState.update { state ->
-            state.copy(
-                offers = listOf(record) + state.offers,
-                bannerMessage = if (type == OfferType.BUY_REQUEST) {
-                    "Buy request sent to ${product.seller.name}"
-                } else {
-                    "Offer sent to ${product.seller.name}"
-                },
+        val buyerName = uiState.value.currentUser?.name ?: initialDisplayName
+        viewModelScope.launch {
+            isSubmitting.value = true
+            val result = repository.submitOffer(
+                product = product,
+                buyerName = buyerName,
+                offeredPriceInr = offeredPriceInr,
+                message = message,
+                type = type,
             )
+            isSubmitting.value = false
+            result
+                .onSuccess {
+                    bannerMessage.value = if (type == OfferType.BUY_REQUEST) {
+                        "Buy request sent to ${product.seller.name}"
+                    } else {
+                        "Offer sent to ${product.seller.name}"
+                    }
+                }
+                .onFailure { err ->
+                    bannerMessage.value = err.localizedMessage ?: "Could not send offer."
+                }
+        }
+    }
+
+    fun respondToOffer(offerId: String, accept: Boolean) {
+        viewModelScope.launch {
+            val result = repository.respondToOffer(offerId, accept)
+            result
+                .onSuccess {
+                    bannerMessage.value = if (accept) "Offer accepted!" else "Offer declined."
+                }
+                .onFailure { err ->
+                    bannerMessage.value = err.localizedMessage ?: "Could not update offer."
+                }
         }
     }
 
@@ -192,113 +379,96 @@ class MarketplaceViewModel : ViewModel() {
         city: String,
         locality: String,
         brand: String,
+        warrantyInfo: String,
         description: String,
-        isNegotiable: Boolean,
-        isFeatured: Boolean,
-        imageUri: Uri?,
-    ): Product {
-        val user = _uiState.value.currentUser
-        val seller = Seller(
-            id = "s_owner",
-            name = user?.name ?: "You (Guest Seller)",
-            memberSince = user?.memberSince ?: "Just joined",
-            rating = 5.0f,
-            listingsCount = _uiState.value.ownerListings.size + 1,
-            city = city,
-            isVerified = user?.isVerified ?: true,
-            phoneMasked = user?.phone?.takeIf { it.length >= 4 }?.let { "+91 ${it.take(2)}••• ••${it.takeLast(2)}" }
-                ?: "+91 98••• ••000",
-        )
-        val newProduct = Product(
-            id = "p_${UUID.randomUUID()}",
-            title = title.trim(),
-            priceInr = priceInr,
-            category = category,
-            condition = condition,
-            city = city,
-            locality = locality.trim().ifEmpty { city },
-            postedLabel = "Just now",
-            postedTimestamp = System.currentTimeMillis(),
-            description = description.trim(),
-            brand = brand.trim().ifEmpty { "Independent" },
-            warrantyInfo = "Contact seller for details",
-            isFeatured = isFeatured,
-            isNegotiable = isNegotiable,
-            isOwnerListing = true,
-            imageUri = imageUri,
-            seller = seller,
-        )
-        _uiState.update { state ->
-            state.copy(
-                products = listOf(newProduct) + state.products,
-                bannerMessage = "Listing published successfully!",
-            )
-        }
-        return newProduct
-    }
+        negotiable: Boolean,
+        featured: Boolean,
+        onCreated: (String) -> Unit,
+    ) {
+        val profile = uiState.value.currentUser
+        val sellerName = profile?.name ?: initialDisplayName
+        val sellerCity = profile?.city ?: city
 
-    fun toggleListingSold(productId: String) {
-        _uiState.update { state ->
-            state.copy(
-                products = state.products.map {
-                    if (it.id == productId) it.copy(isSold = !it.isSold) else it
-                },
+        viewModelScope.launch {
+            isSubmitting.value = true
+            val result = repository.createListing(
+                sellerName = sellerName,
+                sellerCity = sellerCity,
+                title = title,
+                brand = brand,
+                category = category,
+                condition = condition,
+                priceInr = priceInr,
+                city = city,
+                locality = locality,
+                description = description,
+                warrantyInfo = warrantyInfo,
+                negotiable = negotiable,
+                featured = featured,
             )
+            isSubmitting.value = false
+            result
+                .onSuccess { newId ->
+                    bannerMessage.value = "Listing published live!"
+                    onCreated(newId)
+                }
+                .onFailure { err ->
+                    bannerMessage.value = err.localizedMessage ?: "Could not publish listing."
+                }
         }
     }
 
-    fun deleteListing(productId: String) {
-        _uiState.update { state ->
-            state.copy(
-                products = state.products.filterNot { it.id == productId },
-                wishlistIds = state.wishlistIds - productId,
-                bannerMessage = "Listing removed",
-            )
+    fun toggleListingSold(product: Product) {
+        viewModelScope.launch {
+            val result = repository.updateListingStatus(product.id, sold = !product.isSold)
+            result
+                .onSuccess {
+                    bannerMessage.value = if (product.isSold) "Listing is active again." else "Marked as sold."
+                }
+                .onFailure { err ->
+                    bannerMessage.value = err.localizedMessage ?: "Could not update listing."
+                }
         }
     }
 
-    fun login(identifier: String) {
-        val cleaned = identifier.trim()
-        val displayName = if (cleaned.contains("@")) {
-            cleaned.substringBefore("@").replace(".", " ").replaceFirstChar { it.uppercaseChar() }
-        } else {
-            "Buyer $cleaned".take(18)
-        }
-        val email = if (cleaned.contains("@")) cleaned else "member@buysellindia.in"
-        val phone = if (cleaned.contains("@")) "9876543210" else cleaned.filter { it.isDigit() }.takeLast(10)
-        _uiState.update { state ->
-            state.copy(
-                currentUser = UserProfile(
-                    name = displayName,
-                    email = email,
-                    phone = phone,
-                    city = state.selectedCity.takeIf { it != "All India" } ?: "Mumbai",
-                ),
-                bannerMessage = "Signed in as $displayName",
-            )
+    fun deleteListing(listingId: String) {
+        viewModelScope.launch {
+            val result = repository.deleteListing(listingId)
+            result
+                .onSuccess {
+                    bannerMessage.value = "Listing deleted."
+                }
+                .onFailure { err ->
+                    bannerMessage.value = err.localizedMessage ?: "Could not delete listing."
+                }
         }
     }
 
-    fun signUp(name: String, email: String, phone: String, city: String) {
-        _uiState.update { state ->
-            state.copy(
-                selectedCity = state.selectedCity,
-                currentUser = UserProfile(
-                    name = name.trim(),
-                    email = email.trim(),
-                    phone = phone.filter { it.isDigit() }.takeLast(10),
-                    city = city,
-                ),
-                bannerMessage = "Welcome to Buy Sell India, ${name.trim()}!",
-            )
+    fun updateProfile(displayName: String, phone: String, city: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            isSubmitting.value = true
+            val result = repository.updateUserProfile(displayName, phone, city)
+            isSubmitting.value = false
+            result
+                .onSuccess {
+                    bannerMessage.value = "Profile updated."
+                    onDone()
+                }
+                .onFailure { err ->
+                    bannerMessage.value = err.localizedMessage ?: "Could not update profile."
+                }
         }
-    }
-
-    fun signOut() {
-        _uiState.update { it.copy(currentUser = null, bannerMessage = "Signed out") }
     }
 
     fun clearBannerMessage() {
-        _uiState.update { it.copy(bannerMessage = null) }
+        bannerMessage.value = null
+    }
+
+    fun clearErrorMessage() {
+        streamError.value = null
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5000L
     }
 }

@@ -72,10 +72,10 @@ fun ProductVisual(
     contentScale: ContentScale = ContentScale.Crop,
 ) {
     val isInspection = LocalInspectionMode.current
-    val imageModel: Any? = product.imageUri ?: product.imageRes
+    val imageModel: Int? = product.imageRes
     if (imageModel != null) {
-        val previewPainter = if (isInspection && product.imageRes != null) {
-            painterResource(product.imageRes)
+        val previewPainter = if (isInspection) {
+            painterResource(imageModel)
         } else {
             null
         }

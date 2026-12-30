@@ -1,0 +1,244 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Shared Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidServerTime(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['MOBILES', 'VEHICLES', 'ELECTRONICS', 'HOME', 'FASHION', 'APPLIANCES', 'BOOKS'];
+    }
+
+    function isValidCondition(cond) {
+      return cond in ['BRAND_NEW', 'LIKE_NEW', 'GENTLY_USED', 'REFURBISHED'];
+    }
+
+    function isValidListingStatus(st) {
+      return st in ['ACTIVE', 'SOLD'];
+    }
+
+    function isValidOfferType(ot) {
+      return ot in ['OFFER', 'BUY_REQUEST'];
+    }
+
+    function isValidOfferStatus(os) {
+      return os in ['PENDING', 'ACCEPTED', 'DECLINED'];
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 40 &&
+        (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
+        (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 15)) &&
+        (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        isValidServerTime(data.createdAt) &&
+        isValidServerTime(data.updatedAt);
+    }
+
+    function isValidListing(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+        data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80 &&
+        data.sellerCity is string && data.sellerCity.size() >= 1 && data.sellerCity.size() <= 40 &&
+        data.sellerEmailVerified is bool &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+        data.brand is string && data.brand.size() <= 60 &&
+        isValidCategory(data.category) &&
+        isValidCondition(data.condition) &&
+        data.priceInr is int && data.priceInr >= 1 && data.priceInr <= 100000000 &&
+        (!('originalPriceInr' in data) || data.originalPriceInr == null || (data.originalPriceInr is int && data.originalPriceInr >= 0 && data.originalPriceInr <= 100000000)) &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 40 &&
+        data.locality is string && data.locality.size() <= 80 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+        (!('warrantyInfo' in data) || data.warrantyInfo == null || (data.warrantyInfo is string && data.warrantyInfo.size() <= 120)) &&
+        data.negotiable is bool &&
+        data.featured is bool &&
+        isValidListingStatus(data.status) &&
+        isValidServerTime(data.createdAt) &&
+        isValidServerTime(data.updatedAt);
+    }
+
+    function isValidWishlistItem(data, pathListingId) {
+      return data.listingId is string && data.listingId == pathListingId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.priceInr is int && data.priceInr >= 1 && data.priceInr <= 100000000 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 40 &&
+        isValidCategory(data.category) &&
+        isValidCondition(data.condition) &&
+        isValidServerTime(data.createdAt);
+    }
+
+    function isValidOffer(data) {
+      return data.listingId is string && isValidId(data.listingId) &&
+        data.listingTitle is string && data.listingTitle.size() >= 1 && data.listingTitle.size() <= 100 &&
+        data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128 &&
+        data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80 &&
+        data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+        data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80 &&
+        data.offeredPriceInr is int && data.offeredPriceInr >= 1 && data.offeredPriceInr <= 100000000 &&
+        data.askingPriceInr is int && data.askingPriceInr >= 1 && data.askingPriceInr <= 100000000 &&
+        data.message is string && data.message.size() <= 500 &&
+        isValidOfferType(data.offerType) &&
+        isValidOfferStatus(data.status) &&
+        isValidServerTime(data.createdAt) &&
+        isValidServerTime(data.updatedAt);
+    }
+
+    // 4. Private User Profiles (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'city', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'city', 'photoUrl', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'city', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // 5. User-Scoped Wishlist Subcollection
+      match /wishlist/{listingId} {
+        allow get: if isSignedIn() && isValidId(listingId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(listingId) &&
+          request.auth.uid == userId &&
+          incoming().keys().hasAll(['listingId', 'title', 'priceInr', 'city', 'category', 'condition', 'createdAt']) &&
+          incoming().keys().hasOnly(['listingId', 'title', 'priceInr', 'city', 'category', 'condition', 'createdAt']) &&
+          isValidWishlistItem(incoming(), listingId) &&
+          exists(/databases/$(database)/documents/listings/$(listingId));
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() && isValidId(listingId) && request.auth.uid == userId;
+      }
+    }
+
+    // 6. Marketplace Listings (active listings visible to signed-in buyers; owner sees all own)
+    match /listings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) &&
+        (existing().status == 'ACTIVE' || existing().sellerId == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+        (resource.data.status == 'ACTIVE' || resource.data.sellerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(listingId) &&
+        incoming().keys().hasAll([
+          'sellerId', 'sellerName', 'sellerCity', 'sellerEmailVerified',
+          'title', 'brand', 'category', 'condition', 'priceInr', 'city',
+          'locality', 'description', 'negotiable', 'featured', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'sellerId', 'sellerName', 'sellerCity', 'sellerEmailVerified',
+          'title', 'brand', 'category', 'condition', 'priceInr', 'originalPriceInr',
+          'city', 'locality', 'description', 'warrantyInfo', 'negotiable',
+          'featured', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidListing(incoming()) &&
+        incoming().sellerId == request.auth.uid &&
+        incoming().sellerEmailVerified == (request.auth.token.email_verified == true) &&
+        incoming().status == 'ACTIVE';
+
+      allow update: if isSignedIn() &&
+        isValidId(listingId) &&
+        isValidListing(incoming()) &&
+        existing().sellerId == request.auth.uid &&
+        incoming().sellerId == existing().sellerId &&
+        incoming().sellerEmailVerified == existing().sellerEmailVerified &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'brand', 'category', 'condition', 'priceInr', 'originalPriceInr',
+          'city', 'locality', 'description', 'warrantyInfo', 'negotiable',
+          'featured', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(listingId) && existing().sellerId == request.auth.uid;
+    }
+
+    // 7. Offers & Buy Requests (accessible strictly to buyer and seller)
+    match /offers/{offerId} {
+      allow get: if isSignedIn() && isValidId(offerId) &&
+        (existing().buyerId == request.auth.uid || existing().sellerId == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+        (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(offerId) &&
+        incoming().keys().hasAll([
+          'listingId', 'listingTitle', 'buyerId', 'buyerName', 'sellerId', 'sellerName',
+          'offeredPriceInr', 'askingPriceInr', 'message', 'offerType', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'listingId', 'listingTitle', 'buyerId', 'buyerName', 'sellerId', 'sellerName',
+          'offeredPriceInr', 'askingPriceInr', 'message', 'offerType', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidOffer(incoming()) &&
+        incoming().buyerId == request.auth.uid &&
+        incoming().sellerId != request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        exists(/databases/$(database)/documents/listings/$(incoming().listingId)) &&
+        get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.sellerId == incoming().sellerId &&
+        get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.status == 'ACTIVE';
+
+      // Terminal state lock: only seller can transition PENDING -> ACCEPTED/DECLINED
+      allow update: if isSignedIn() &&
+        isValidId(offerId) &&
+        isValidOffer(incoming()) &&
+        existing().sellerId == request.auth.uid &&
+        existing().status == 'PENDING' &&
+        incoming().status in ['ACCEPTED', 'DECLINED'] &&
+        incoming().buyerId == existing().buyerId &&
+        incoming().sellerId == existing().sellerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+        isValidId(offerId) &&
+        existing().buyerId == request.auth.uid &&
+        existing().status == 'PENDING';
+    }
+  }
+}

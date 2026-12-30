@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.ItemCondition
 import com.example.model.MarketplaceCategory
+import com.example.model.Product
 import com.example.model.SortOption
 import com.example.ui.components.CityPickerSheet
 import com.example.ui.components.ProductGridCard
@@ -73,7 +74,7 @@ fun SearchScreen(
     onCitySelected: (String) -> Unit,
     onResetFilters: () -> Unit,
     onProductClick: (String) -> Unit,
-    onToggleWishlist: (String) -> Unit,
+    onToggleWishlist: (Product) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
@@ -420,7 +421,7 @@ fun SearchScreen(
                                 product = product,
                                 isWishlisted = uiState.wishlistIds.contains(product.id),
                                 onClick = { onProductClick(product.id) },
-                                onToggleWishlist = { onToggleWishlist(product.id) },
+                                onToggleWishlist = { onToggleWishlist(product) },
                                 modifier = Modifier.weight(1f),
                             )
                         }

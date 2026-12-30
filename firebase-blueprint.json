@@ -1,0 +1,281 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated marketplace user profile scoped to the owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this profile."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full display name (1..80 chars)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional verified email from Google Sign-In."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional 10-digit Indian mobile number for seller profile."
+        },
+        "city": {
+          "type": "string",
+          "description": "Preferred marketplace city in India."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile avatar HTTPS URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "city", "createdAt", "updatedAt"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Marketplace product listing published by an authenticated seller. Contains no private email or phone PII.",
+      "type": "object",
+      "properties": {
+        "sellerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the seller."
+        },
+        "sellerName": {
+          "type": "string",
+          "description": "Public seller display name."
+        },
+        "sellerCity": {
+          "type": "string",
+          "description": "Seller home city."
+        },
+        "sellerEmailVerified": {
+          "type": "boolean",
+          "description": "Verified badge derived from request.auth.token.email_verified."
+        },
+        "title": {
+          "type": "string",
+          "description": "Product listing title (3..100 chars)."
+        },
+        "brand": {
+          "type": "string",
+          "description": "Brand or model name (0..60 chars)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["MOBILES", "VEHICLES", "ELECTRONICS", "HOME", "FASHION", "APPLIANCES", "BOOKS"]
+        },
+        "condition": {
+          "type": "string",
+          "enum": ["BRAND_NEW", "LIKE_NEW", "GENTLY_USED", "REFURBISHED"]
+        },
+        "priceInr": {
+          "type": "integer",
+          "description": "Asking price in Indian Rupees (1..100000000)."
+        },
+        "originalPriceInr": {
+          "type": "integer",
+          "description": "Optional original MRP in INR."
+        },
+        "city": {
+          "type": "string",
+          "description": "Listing city in India."
+        },
+        "locality": {
+          "type": "string",
+          "description": "Locality or neighborhood."
+        },
+        "description": {
+          "type": "string",
+          "description": "Item description (10..2000 chars)."
+        },
+        "warrantyInfo": {
+          "type": "string",
+          "description": "Optional warranty note."
+        },
+        "negotiable": {
+          "type": "boolean",
+          "description": "Whether the asking price is negotiable."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether highlighted in the Featured carousel."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "SOLD"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "sellerId",
+        "sellerName",
+        "sellerCity",
+        "sellerEmailVerified",
+        "title",
+        "brand",
+        "category",
+        "condition",
+        "priceInr",
+        "city",
+        "locality",
+        "description",
+        "negotiable",
+        "featured",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "User-saved marketplace listing reference stored inside /users/{userId}/wishlist.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "description": "ID of the referenced listing document."
+        },
+        "title": {
+          "type": "string",
+          "description": "Snapshot title of the saved listing."
+        },
+        "priceInr": {
+          "type": "integer",
+          "description": "Snapshot price in INR."
+        },
+        "city": {
+          "type": "string",
+          "description": "Snapshot city."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["MOBILES", "VEHICLES", "ELECTRONICS", "HOME", "FASHION", "APPLIANCES", "BOOKS"]
+        },
+        "condition": {
+          "type": "string",
+          "enum": ["BRAND_NEW", "LIKE_NEW", "GENTLY_USED", "REFURBISHED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["listingId", "title", "priceInr", "city", "category", "condition", "createdAt"]
+    },
+    "Offer": {
+      "title": "Offer",
+      "description": "Offer or buy request sent from a buyer to a listing seller.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "description": "ID of the target active listing."
+        },
+        "listingTitle": {
+          "type": "string",
+          "description": "Snapshot title of the listing."
+        },
+        "buyerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the buyer."
+        },
+        "buyerName": {
+          "type": "string",
+          "description": "Public display name of the buyer."
+        },
+        "sellerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the listing seller."
+        },
+        "sellerName": {
+          "type": "string",
+          "description": "Public display name of the seller."
+        },
+        "offeredPriceInr": {
+          "type": "integer",
+          "description": "Offered price in INR."
+        },
+        "askingPriceInr": {
+          "type": "integer",
+          "description": "Asking price at the time of offer."
+        },
+        "message": {
+          "type": "string",
+          "description": "Short message for the seller."
+        },
+        "offerType": {
+          "type": "string",
+          "enum": ["OFFER", "BUY_REQUEST"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "ACCEPTED", "DECLINED"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "listingId",
+        "listingTitle",
+        "buyerId",
+        "buyerName",
+        "sellerId",
+        "sellerName",
+        "offeredPriceInr",
+        "askingPriceInr",
+        "message",
+        "offerType",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles accessible strictly to their owner."
+    },
+    "/users/{userId}/wishlist/{listingId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Per-user saved marketplace listings."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Shared marketplace listings readable when ACTIVE or owned by the caller."
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/Offer" },
+      "description": "Private buyer-seller offers and buy requests accessible only to participants."
+    }
+  }
+}

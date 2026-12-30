@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -67,6 +68,7 @@ import com.example.ui.components.CityPickerSheet
 @Composable
 fun SellProductScreen(
     defaultCity: String,
+    isSubmitting: Boolean,
     onPublish: (
         title: String,
         priceInr: Long,
@@ -75,10 +77,10 @@ fun SellProductScreen(
         city: String,
         locality: String,
         brand: String,
+        warrantyInfo: String,
         description: String,
-        isNegotiable: Boolean,
-        isFeatured: Boolean,
-        imageUri: Uri?,
+        negotiable: Boolean,
+        featured: Boolean,
     ) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -86,6 +88,7 @@ fun SellProductScreen(
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var title by remember { mutableStateOf("") }
     var brand by remember { mutableStateOf("") }
+    var warrantyInfo by remember { mutableStateOf("") }
     var priceText by remember { mutableStateOf("") }
     var locality by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
@@ -102,7 +105,6 @@ fun SellProductScreen(
     var priceError by remember { mutableStateOf<String?>(null) }
     var descriptionError by remember { mutableStateOf<String?>(null) }
 
-    // Zero-permission Android Photo Picker
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
@@ -116,7 +118,6 @@ fun SellProductScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // Header
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -130,7 +131,7 @@ fun SellProductScreen(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = stringResource(R.string.sell_subtitle),
+                text = "Publishes live to Firestore so buyers across India can find it instantly.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -141,7 +142,7 @@ fun SellProductScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Photo Picker Card
+            // Optional local photo preview card
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -161,7 +162,7 @@ fun SellProductScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(190.dp)
+                                    .height(170.dp)
                                     .clip(RoundedCornerShape(16.dp)),
                             ) {
                                 AsyncImage(
@@ -174,8 +175,7 @@ fun SellProductScreen(
                                     onClick = { selectedImageUri = null },
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(6.dp)
-                                        .testTag("sell_remove_photo"),
+                                        .padding(6.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -200,7 +200,7 @@ fun SellProductScreen(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(132.dp)
+                                    .height(110.dp)
                                     .testTag("sell_pick_photo_button")
                                     .clickable {
                                         photoPickerLauncher.launch(
@@ -213,34 +213,26 @@ fun SellProductScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surface),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.AddAPhoto,
-                                            contentDescription = stringResource(R.string.cd_pick_photo),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Icon(
+                                        imageVector = Icons.Outlined.AddAPhoto,
+                                        contentDescription = stringResource(R.string.cd_pick_photo),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = stringResource(R.string.sell_photo_hint),
+                                        text = "Preview a photo (optional)",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.sell_photo_optional),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
+                        Text(
+                            text = "Note: Cloud image storage is not enabled yet, so listings display a styled category card to other buyers.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -260,7 +252,7 @@ fun SellProductScreen(
                         OutlinedTextField(
                             value = title,
                             onValueChange = {
-                                title = it
+                                title = it.take(100)
                                 titleError = null
                             },
                             label = { Text(stringResource(R.string.sell_field_title)) },
@@ -276,7 +268,7 @@ fun SellProductScreen(
 
                         OutlinedTextField(
                             value = brand,
-                            onValueChange = { brand = it },
+                            onValueChange = { brand = it.take(60) },
                             label = { Text(stringResource(R.string.sell_field_brand)) },
                             placeholder = { Text(stringResource(R.string.sell_field_brand_hint)) },
                             singleLine = true,
@@ -286,10 +278,19 @@ fun SellProductScreen(
                                 .testTag("sell_brand_input"),
                         )
 
+                        OutlinedTextField(
+                            value = warrantyInfo,
+                            onValueChange = { warrantyInfo = it.take(120) },
+                            label = { Text("Warranty / Bill Info (Optional)") },
+                            placeholder = { Text("e.g. 6 months brand warranty left") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
                         Text(
                             text = stringResource(R.string.sell_field_category),
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(MarketplaceCategory.listingCategories) { item ->
@@ -318,7 +319,6 @@ fun SellProductScreen(
                         Text(
                             text = stringResource(R.string.sell_field_condition),
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(ItemCondition.entries) { item ->
@@ -355,7 +355,7 @@ fun SellProductScreen(
                         OutlinedTextField(
                             value = priceText,
                             onValueChange = {
-                                priceText = it.filter { ch -> ch.isDigit() }.take(9)
+                                priceText = it.filter { ch -> ch.isDigit() }.take(8)
                                 priceError = null
                             },
                             label = { Text(stringResource(R.string.sell_field_price)) },
@@ -435,7 +435,7 @@ fun SellProductScreen(
 
                             OutlinedTextField(
                                 value = locality,
-                                onValueChange = { locality = it },
+                                onValueChange = { locality = it.take(80) },
                                 label = { Text(stringResource(R.string.sell_field_locality)) },
                                 placeholder = { Text(stringResource(R.string.sell_field_locality_hint)) },
                                 singleLine = true,
@@ -449,7 +449,7 @@ fun SellProductScreen(
                 }
             }
 
-            // Description & Featured Option Card
+            // Description & Featured
             item {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -464,7 +464,7 @@ fun SellProductScreen(
                         OutlinedTextField(
                             value = description,
                             onValueChange = {
-                                description = it
+                                description = it.take(2000)
                                 descriptionError = null
                             },
                             label = { Text(stringResource(R.string.sell_field_description)) },
@@ -490,7 +490,7 @@ fun SellProductScreen(
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
                                 Text(
-                                    text = "Showcase in the home Featured carousel",
+                                    text = "Highlight in the home Featured carousel",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -508,21 +508,22 @@ fun SellProductScreen(
             // Submit Button
             item {
                 Button(
+                    enabled = !isSubmitting,
                     onClick = {
                         val trimmedTitle = title.trim()
                         val amount = priceText.toLongOrNull()
                         val trimmedDesc = description.trim()
                         var valid = true
-                        if (trimmedTitle.length < 4) {
-                            titleError = "Enter a clear product title (at least 4 characters)"
+                        if (trimmedTitle.length < 3) {
+                            titleError = "Enter a product title (3-100 characters)."
                             valid = false
                         }
                         if (amount == null || amount <= 0L) {
-                            priceError = "Enter a valid asking price in ₹"
+                            priceError = "Enter a valid asking price in ₹."
                             valid = false
                         }
                         if (trimmedDesc.length < 10) {
-                            descriptionError = "Add a short description (at least 10 characters)"
+                            descriptionError = "Add a description (at least 10 characters)."
                             valid = false
                         }
                         if (valid && amount != null) {
@@ -534,13 +535,14 @@ fun SellProductScreen(
                                 city,
                                 locality,
                                 brand,
+                                warrantyInfo,
                                 trimmedDesc,
                                 isNegotiable,
                                 isFeatured,
-                                selectedImageUri,
                             )
                             title = ""
                             brand = ""
+                            warrantyInfo = ""
                             priceText = ""
                             locality = ""
                             description = ""
@@ -554,16 +556,24 @@ fun SellProductScreen(
                         .height(54.dp)
                         .testTag("sell_publish_button"),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.sell_submit),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    if (isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = Color.White,
+                            strokeWidth = 2.5.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.sell_submit),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }

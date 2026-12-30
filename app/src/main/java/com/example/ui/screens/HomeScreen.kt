@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.MarketplaceCategory
+import com.example.model.Product
 import com.example.ui.components.CityPickerSheet
 import com.example.ui.components.FeaturedProductCard
 import com.example.ui.components.ProductGridCard
@@ -75,7 +76,7 @@ fun HomeScreen(
     onSearchBarClick: () -> Unit,
     onSeeAllClick: (MarketplaceCategory) -> Unit,
     onProductClick: (String) -> Unit,
-    onToggleWishlist: (String) -> Unit,
+    onToggleWishlist: (Product) -> Unit,
     onSellClick: () -> Unit,
     onSavedClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -285,27 +286,29 @@ fun HomeScreen(
             }
         }
 
-        // Featured Products Carousel
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(
-                    title = stringResource(R.string.home_featured_title),
-                    actionLabel = stringResource(R.string.home_see_all),
-                    onAction = { onSeeAllClick(MarketplaceCategory.ALL) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
+        // Featured Products Carousel (shown when featured listings exist)
+        if (uiState.featuredProducts.isNotEmpty()) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = stringResource(R.string.home_featured_title),
+                        actionLabel = stringResource(R.string.home_see_all),
+                        onAction = { onSeeAllClick(MarketplaceCategory.ALL) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
 
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(uiState.featuredProducts, key = { it.id }) { product ->
-                        FeaturedProductCard(
-                            product = product,
-                            isWishlisted = uiState.wishlistIds.contains(product.id),
-                            onClick = { onProductClick(product.id) },
-                            onToggleWishlist = { onToggleWishlist(product.id) },
-                        )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(uiState.featuredProducts, key = { it.id }) { product ->
+                            FeaturedProductCard(
+                                product = product,
+                                isWishlisted = uiState.wishlistIds.contains(product.id),
+                                onClick = { onProductClick(product.id) },
+                                onToggleWishlist = { onToggleWishlist(product) },
+                            )
+                        }
                     }
                 }
             }
@@ -389,18 +392,32 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = stringResource(R.string.search_empty_title),
+                            text = if (uiState.products.isEmpty()) {
+                                "No live listings yet"
+                            } else {
+                                stringResource(R.string.search_empty_title)
+                            },
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "No listings match this city & category yet.",
+                            text = if (uiState.products.isEmpty()) {
+                                "Be the first seller in Buy Sell India — post a product in under a minute."
+                            } else {
+                                "No listings match this city & category yet."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(onClick = { onCategorySelected(MarketplaceCategory.ALL) }) {
-                            Text("Show all categories")
+                        if (uiState.products.isEmpty()) {
+                            Button(onClick = onSellClick, modifier = Modifier.height(48.dp)) {
+                                Text(stringResource(R.string.home_hero_sell_cta))
+                            }
+                        } else {
+                            OutlinedButton(onClick = { onCategorySelected(MarketplaceCategory.ALL) }) {
+                                Text("Show all categories")
+                            }
                         }
                     }
                 }
@@ -418,7 +435,7 @@ fun HomeScreen(
                             product = product,
                             isWishlisted = uiState.wishlistIds.contains(product.id),
                             onClick = { onProductClick(product.id) },
-                            onToggleWishlist = { onToggleWishlist(product.id) },
+                            onToggleWishlist = { onToggleWishlist(product) },
                             modifier = Modifier.weight(1f),
                         )
                     }
