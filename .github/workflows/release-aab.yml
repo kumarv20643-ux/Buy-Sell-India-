@@ -97,6 +97,16 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
 
+      - name: Configure Firebase google-services.json (Optional Secret)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 secret is not set. Proceeding without app/google-services.json."
+          fi
+
       - name: Verify Gradle Wrapper
         run: |
           if [ ! -f gradlew ]; then
@@ -115,7 +125,7 @@ jobs:
       - name: Cleanup Sensitive Files
         if: always()
         run: |
-          rm -f my-upload-key.jks .env
+          rm -f my-upload-key.jks .env app/google-services.json
 
       - name: Upload Play Store AAB Artifact
         uses: actions/upload-artifact@v4

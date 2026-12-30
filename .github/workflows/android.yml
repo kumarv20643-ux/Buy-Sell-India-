@@ -77,6 +77,16 @@ jobs:
             echo "::warning::SUPABASE_URL or SUPABASE_ANON_KEY secret is not set. Building Debug APK with unconfigured backend placeholders."
           fi
 
+      - name: Configure Firebase google-services.json (Optional Secret)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON_BASE64 secret is not set. Proceeding without app/google-services.json."
+          fi
+
       - name: Generate CI Debug Keystore
         run: |
           keytool -genkeypair -v \

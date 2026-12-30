@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "347778513316",
+    "firebase_url": "https://buy-sell-india-default-rtdb.firebaseio.com",
+    "project_id": "buy-sell-india",
+    "storage_bucket": "buy-sell-india.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:347778513316:android:722ae3ee0df395ca39a931",
+        "android_client_info": {
+          "package_name": "com.buysellindia.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCOQIv6JBztfmQdzgT1hByiX7aEUvGZiRg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
