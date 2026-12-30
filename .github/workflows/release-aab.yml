@@ -24,14 +24,43 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Android SDK & Command Line Tools
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools'
+
+      - name: Configure SDK Paths, Accept Licenses & Install Packages
+        run: |
+          set +o pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          mkdir -p "${SDK_ROOT}/licenses"
+
+          CMDLINE_BIN="${SDK_ROOT}/cmdline-tools/latest/bin"
+          if [ -d "$CMDLINE_BIN" ]; then
+            echo "$CMDLINE_BIN" >> "$GITHUB_PATH"
+            SDKMANAGER="${CMDLINE_BIN}/sdkmanager"
+          else
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+
+          # Ensure all Android SDK licenses are accepted non-interactively
+          yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses > /dev/null 2>&1 || true
+
+          # Install required platform and build tools (allow AGP to auto-resolve exact build-tools patch if needed)
+          if ! yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platform-tools" "platforms;android-37" "build-tools;36.0.0"; then
+            echo "::warning::Retrying SDK install with platform-tools and platforms;android-37 only."
+            yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" "platform-tools" "platforms;android-37"
+          fi
+
+          # Re-accept any newly downloaded extension or preview licenses
+          yes | "$SDKMANAGER" --sdk_root="${SDK_ROOT}" --licenses > /dev/null 2>&1 || true
+
       - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK Platform 37
-        run: sdkmanager "platforms;android-37" "build-tools;36.0.0" || sdkmanager "platforms;android-37"
 
       - name: Validate Required GitHub Secrets
         env:
@@ -68,14 +97,20 @@ jobs:
         run: |
           echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
 
+      - name: Verify Gradle Wrapper
+        run: |
+          if [ ! -f gradlew ]; then
+            echo "::error::gradlew missing. Commit gradlew and gradle/wrapper/ files to GitHub."
+            exit 1
+          fi
+          chmod +x gradlew
+
       - name: Build Signed Play Store AAB & Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          chmod +x gradlew
-          ./gradlew bundleRelease assembleRelease --stacktrace
+        run: ./gradlew bundleRelease assembleRelease --stacktrace
 
       - name: Cleanup Sensitive Files
         if: always()
