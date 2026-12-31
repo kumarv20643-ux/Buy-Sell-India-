@@ -141,8 +141,12 @@ class SettingsRepository(
 
     suspend fun uploadAvatar(context: Context, imageUri: Uri): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val bytes = mainRepository.compressImageUri(context, imageUri, maxDimPx = 640, quality = 82)
-                ?: return@withContext Result.failure(IllegalStateException("Could not read selected photo."))
+            val bytes = mainRepository.compressImageUriResult(context, imageUri, maxDimPx = 640, quality = 82)
+                .getOrElse { err ->
+                    return@withContext Result.failure(
+                        IllegalStateException(err.localizedMessage ?: "Could not read selected photo."),
+                    )
+                }
             val token = mainRepository.getValidAccessToken()
             val objectPath = "${mainRepository.currentUserId}/avatar_${System.currentTimeMillis()}.jpg"
             val uploadUrl = "${SupabaseConfig.url}/storage/v1/object/product-photos/$objectPath"

@@ -60,6 +60,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +69,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.SupabaseRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.model.AppLanguage
 import com.example.model.CategoryCatalog
 import com.example.model.IndianCities
@@ -193,10 +199,26 @@ fun SellProductScreen(
     val errPhone = stringResource(R.string.sell_err_phone)
     val errProhibited = stringResource(R.string.sell_err_prohibited)
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri ->
-        if (uri != null) selectedImageUri = uri
+        if (uri != null) {
+            scope.launch {
+                val cached = withContext(Dispatchers.IO) {
+                    SupabaseRepository.copyUriToTempFile(context, uri, "pending_listing_")
+                }
+                if (cached != null) {
+                    selectedImageUri = Uri.fromFile(cached)
+                    formError = null
+                } else {
+                    // Fallback to direct URI so ImageDecoder/contentResolver still gets a shot at upload time
+                    selectedImageUri = uri
+                }
+            }
+        }
     }
 
     val locationLauncher = rememberLauncherForActivityResult(
@@ -223,7 +245,7 @@ fun SellProductScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (isEditMode && onCancelEdit != null) {
@@ -234,16 +256,23 @@ fun SellProductScreen(
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(
                         text = stringResource(if (isEditMode) R.string.sell_edit_title else R.string.sell_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
                     )
                     Text(
                         text = stringResource(R.string.sell_free_badge),
                         style = MaterialTheme.typography.labelSmall,
                         color = VerifiedEmerald,
+                        maxLines = 1,
                     )
                 }
             }
@@ -251,7 +280,7 @@ fun SellProductScreen(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Photo Upload Card

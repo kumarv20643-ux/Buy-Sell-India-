@@ -3,7 +3,10 @@ package com.example.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
+import android.util.Log
 import com.example.model.AuthSession
 import com.example.model.ChatMessage
 import com.example.model.Conversation
@@ -30,6 +33,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.URLEncoder
 import java.util.UUID
 
@@ -296,8 +301,12 @@ class SupabaseRepository(
 
     suspend fun uploadProductPhoto(context: Context, imageUri: Uri): Result<String> = withContext(Dispatchers.IO) {
         try {
-            val compressedBytes = compressImageUri(context, imageUri)
-                ?: return@withContext Result.failure(IllegalStateException("Could not read selected photo."))
+            val compressRes = compressImageUriResult(context, imageUri)
+            val compressedBytes = compressRes.getOrElse { err ->
+                return@withContext Result.failure(
+                    IllegalStateException(err.localizedMessage ?: "Could not read selected photo."),
+                )
+            }
             val token = validToken()
             val objectPath = "${session.userId}/${UUID.randomUUID()}.jpg"
             val uploadUrl = "${SupabaseConfig.url}/storage/v1/object/product-photos/$objectPath"
@@ -320,7 +329,9 @@ class SupabaseRepository(
                 Result.success(publicUrl)
             }
         } catch (e: Exception) {
-            Result.failure(IllegalStateException(e.localizedMessage ?: "Failed to upload product photo."))
+            Result.failure(
+                IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Failed to upload product photo.")),
+            )
         }
     }
 
@@ -413,22 +424,17 @@ class SupabaseRepository(
 
             val token = validToken()
             val url = "${SupabaseConfig.url}/rest/v1/products"
-            val request = baseHeaders(
-                Request.Builder().url(url).post(payload.toString().toRequestBody(jsonMedia)),
-                token,
+            val result = executeWithMissingColumnFallback(
+                url = url,
+                token = token,
+                payload = payload,
+                isPatch = false,
                 prefer = "return=representation",
-            ).build()
-
-            SupabaseHttpClient.client.newCall(request).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
-                if (!res.isSuccessful) {
-                    return@withContext Result.failure(
-                        IllegalStateException(SupabaseHttpClient.parseErrorMessage(res, raw, "Could not publish listing")),
-                    )
-                }
+                fallbackError = "Could not publish listing",
+            )
+            result.map { raw ->
                 val arr = JSONArray(raw)
-                val newId = if (arr.length() > 0) arr.getJSONObject(0).optString("id") else ""
-                Result.success(newId)
+                if (arr.length() > 0) arr.getJSONObject(0).optString("id") else ""
             }
         } catch (e: Exception) {
             Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Could not publish listing.")))
@@ -512,19 +518,14 @@ class SupabaseRepository(
 
             val token = validToken()
             val url = "${SupabaseConfig.url}/rest/v1/products?id=eq.${enc(listingId)}&seller_id=eq.${enc(session.userId)}"
-            val request = baseHeaders(
-                Request.Builder().url(url).patch(payload.toString().toRequestBody(jsonMedia)),
-                token,
-            ).build()
-            SupabaseHttpClient.client.newCall(request).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
-                if (!res.isSuccessful) {
-                    return@withContext Result.failure(
-                        IllegalStateException(SupabaseHttpClient.parseErrorMessage(res, raw, "Could not update listing")),
-                    )
-                }
-                Result.success(Unit)
-            }
+            executeWithMissingColumnFallback(
+                url = url,
+                token = token,
+                payload = payload,
+                isPatch = true,
+                prefer = null,
+                fallbackError = "Could not update listing",
+            ).map { }
         } catch (e: Exception) {
             Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Could not update listing.")))
         }
@@ -1009,54 +1010,229 @@ class SupabaseRepository(
     }
 
     /**
-     * Two-pass streaming bitmap decoder that never loads full raw camera photos into heap RAM,
-     * preventing OutOfMemoryError crashes on budget Android devices.
+     * Retries a PostgREST insert/patch ONLY if Supabase reports an unknown optional column
+     * (PGRST204 — schema cache missing column), so listings can still be posted smoothly
+     * before a user applies the newest SQL migration. All real RLS/auth/constraint errors surface directly.
+     */
+    private fun executeWithMissingColumnFallback(
+        url: String,
+        token: String,
+        payload: JSONObject,
+        isPatch: Boolean,
+        prefer: String?,
+        fallbackError: String,
+    ): Result<String> {
+        val working = JSONObject(payload.toString())
+        val missingColRegex = Regex("""Could not find the '([a-zA-Z0-9_]+)' column""")
+        val requiredCols = setOf("seller_id", "title", "price_inr", "category", "condition", "city", "description")
+        repeat(12) {
+            val body = working.toString().toRequestBody(jsonMedia)
+            val builder = if (isPatch) Request.Builder().url(url).patch(body) else Request.Builder().url(url).post(body)
+            val request = baseHeaders(builder, token, prefer = prefer).build()
+            SupabaseHttpClient.client.newCall(request).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (res.isSuccessful) {
+                    return Result.success(raw)
+                }
+                val match = missingColRegex.find(raw)
+                val missingCol = match?.groupValues?.getOrNull(1)
+                if (res.code == 400 && missingCol != null && missingCol !in requiredCols && working.has(missingCol)) {
+                    Log.w("SupabaseRepo", "Schema missing optional column '$missingCol'; retrying without it.")
+                    working.remove(missingCol)
+                    return@use
+                }
+                val msg = SupabaseHttpClient.parseErrorMessage(res, raw, fallbackError)
+                if (raw.contains("products_category_check") || raw.contains("products_condition_check")) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "Database needs the latest supabase/schema.sql migration for this category/condition.",
+                        ),
+                    )
+                }
+                return Result.failure(IllegalStateException(msg))
+            }
+        }
+        return Result.failure(IllegalStateException("$fallbackError. Please apply the latest supabase/schema.sql."))
+    }
+
+    /**
+     * Multi-stage, memory-safe image decoder supporting JPEG, PNG, WebP, HEIC/HEIF, AVIF,
+     * one-shot Android Photo Picker streams, and Google Photos cloud URIs.
      */
     internal fun compressImageUri(
         context: Context,
         uri: Uri,
         maxDimPx: Int = 1280,
         quality: Int = 80,
-    ): ByteArray? {
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: return null
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    ): ByteArray? = compressImageUriResult(context, uri, maxDimPx, quality).getOrNull()
 
-            val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
-            var sampleSize = 1
-            while (maxDim / sampleSize > maxDimPx * 2) {
-                sampleSize *= 2
+    internal fun compressImageUriResult(
+        context: Context,
+        uri: Uri,
+        maxDimPx: Int = 1280,
+        quality: Int = 80,
+    ): Result<ByteArray> {
+        var tempFile: File? = null
+        var ownsTempFile = false
+        try {
+            // Stage 0: Resolve to a local seekable File in ONE single read (prevents one-shot pipe failures & expired grants).
+            val localFile = when (uri.scheme) {
+                "file" -> uri.path?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
+                else -> {
+                    copyUriToTempFile(context, uri, "img_upload_").also {
+                        tempFile = it
+                        ownsTempFile = true
+                    }
+                }
             }
 
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.RGB_565
-            }
-            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return null
+            // Stage 1 (API 28+): ImageDecoder handles JPEG, PNG, WebP, HEIC/HEIF, AVIF & EXIF rotation natively.
+            var decoded: Bitmap? = null
+            var lastError: Throwable? = null
 
-            val ratio = (maxDimPx.toFloat() / maxOf(decoded.width, decoded.height).toFloat()).coerceAtMost(1f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                if (localFile != null) {
+                    runCatching {
+                        decodeWithImageDecoder(ImageDecoder.createSource(localFile), maxDimPx)
+                    }.onSuccess { decoded = it }.onFailure { lastError = it }
+                }
+                if (decoded == null) {
+                    runCatching {
+                        decodeWithImageDecoder(ImageDecoder.createSource(context.contentResolver, uri), maxDimPx)
+                    }.onSuccess { decoded = it }.onFailure { lastError = it }
+                }
+            }
+
+            // Stage 2: Two-pass BitmapFactory from local seekable file (API 24-27 or fallback).
+            if (decoded == null && localFile != null) {
+                runCatching {
+                    decodeFileTwoPass(localFile, maxDimPx)
+                }.onSuccess { decoded = it }.onFailure { lastError = it }
+            }
+
+            // Stage 3: Single-pass BitmapFactory from temp copy if created above wasn't possible.
+            val bitmap = decoded ?: run {
+                val reason = lastError?.localizedMessage?.take(120)
+                Log.e("SupabaseRepo", "Failed to decode photo uri=$uri reason=$reason", lastError)
+                val friendly = if (!reason.isNullOrBlank()) {
+                    "Could not read selected photo ($reason). Please pick another image."
+                } else {
+                    "Could not read selected photo. Please pick a JPEG/PNG image from Gallery."
+                }
+                return Result.failure(IllegalStateException(friendly))
+            }
+
+            val ratio = (maxDimPx.toFloat() / maxOf(bitmap.width, bitmap.height).toFloat()).coerceAtMost(1f)
             val scaled = if (ratio < 1f) {
                 Bitmap.createScaledBitmap(
-                    decoded,
-                    (decoded.width * ratio).toInt().coerceAtLeast(1),
-                    (decoded.height * ratio).toInt().coerceAtLeast(1),
+                    bitmap,
+                    (bitmap.width * ratio).toInt().coerceAtLeast(1),
+                    (bitmap.height * ratio).toInt().coerceAtLeast(1),
                     true,
                 )
             } else {
-                decoded
+                bitmap
             }
             val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
-            if (scaled !== decoded) decoded.recycle()
+            val ok = scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            if (scaled !== bitmap) bitmap.recycle()
             scaled.recycle()
-            out.toByteArray()
-        } catch (_: Throwable) {
-            null
+            val bytes = out.toByteArray()
+            return if (ok && bytes.isNotEmpty()) {
+                Result.success(bytes)
+            } else {
+                Result.failure(IllegalStateException("Could not compress selected photo. Please try another image."))
+            }
+        } catch (t: Throwable) {
+            Log.e("SupabaseRepo", "compressImageUri crashed for uri=$uri", t)
+            return Result.failure(
+                IllegalStateException(
+                    "Could not read selected photo (${t.localizedMessage ?: t::class.java.simpleName}).",
+                ),
+            )
+        } finally {
+            if (ownsTempFile) {
+                runCatching { tempFile?.delete() }
+            }
+        }
+    }
+
+    private fun decodeWithImageDecoder(source: ImageDecoder.Source, maxDimPx: Int): Bitmap {
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = false
+            val w = info.size.width.coerceAtLeast(1)
+            val h = info.size.height.coerceAtLeast(1)
+            val maxSide = maxOf(w, h)
+            if (maxSide > maxDimPx) {
+                val scale = maxDimPx.toFloat() / maxSide.toFloat()
+                decoder.setTargetSize(
+                    (w * scale).toInt().coerceAtLeast(1),
+                    (h * scale).toInt().coerceAtLeast(1),
+                )
+            }
+        }
+    }
+
+    private fun decodeFileTwoPass(file: File, maxDimPx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        var sampleSize = 1
+        while (maxDim / sampleSize > maxDimPx * 2) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
+    }
+
+    companion object {
+        private const val MAX_PHOTO_COPY_BYTES = 20L * 1024L * 1024L
+
+        /**
+         * Copies a content:// or Photo Picker URI into app cacheDir in a single stream read
+         * with a strict 20 MB cap so temporary grants never expire and OOM is prevented.
+         */
+        fun copyUriToTempFile(context: Context, uri: Uri, prefix: String = "pending_photo_"): File? {
+            val outFile = File(context.cacheDir, "${prefix}${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.img")
+            return try {
+                val inputStream = try {
+                    context.contentResolver.openInputStream(uri)
+                } catch (_: Throwable) {
+                    null
+                } ?: runCatching {
+                    context.contentResolver.openAssetFileDescriptor(uri, "r")?.createInputStream()
+                }.getOrNull() ?: return null
+
+                inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            total += read
+                            if (total > MAX_PHOTO_COPY_BYTES) {
+                                throw IllegalStateException("Photo is larger than 20 MB.")
+                            }
+                            output.write(buffer, 0, read)
+                        }
+                        output.flush()
+                    }
+                }
+                if (outFile.exists() && outFile.length() > 0L) outFile else {
+                    outFile.delete()
+                    null
+                }
+            } catch (t: Throwable) {
+                Log.w("SupabaseRepo", "copyUriToTempFile failed for uri=$uri: ${t.localizedMessage}")
+                runCatching { outFile.delete() }
+                null
+            }
         }
     }
 }
