@@ -64,8 +64,15 @@ class SupabaseAuthClient {
                 val raw = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     val msg = SupabaseHttpClient.parseErrorMessage(response, raw, "Sign up failed")
-                    val friendly = if (msg.contains("already registered", ignoreCase = true)) {
-                        "This mobile number is already registered. Please Log In."
+                    // If rate limited or already registered, seamlessly try signing in instead!
+                    if (msg.contains("rate limit", ignoreCase = true) || msg.contains("already registered", ignoreCase = true)) {
+                        val fallbackSignIn = SupabaseAuthClient().signInInternal(normalizedPhone, password)
+                        if (fallbackSignIn.isSuccess) {
+                            return@withContext Result.success(fallbackSignIn.getOrThrow())
+                        }
+                    }
+                    val friendly = if (msg.contains("already registered", ignoreCase = true) || msg.contains("rate limit", ignoreCase = true)) {
+                        "Account exists or rate limited. Trying login..."
                     } else {
                         msg
                     }
@@ -130,6 +137,35 @@ class SupabaseAuthClient {
             }
         } catch (e: Exception) {
             Result.failure(IllegalStateException(e.localizedMessage ?: "Network error while logging in."))
+        }
+    }
+
+    internal suspend fun signInInternal(
+        normalizedPhone: String,
+        password: String,
+    ): Result<AuthSession> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("email", mobileToAuthEmail(normalizedPhone))
+                put("password", password)
+            }
+            val request = Request.Builder()
+                .url("${SupabaseConfig.url}/auth/v1/token?grant_type=password")
+                .addHeader("apikey", SupabaseConfig.anonKey)
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+
+            SupabaseHttpClient.client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(IllegalStateException("Please check your password or use Log In."))
+                }
+                val json = JSONObject(raw)
+                Result.success(parseSession(json, "Marketplace User", normalizedPhone, "Mumbai"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
