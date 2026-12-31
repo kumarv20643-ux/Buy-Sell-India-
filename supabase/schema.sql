@@ -31,6 +31,11 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 
+alter table public.profiles
+  add column if not exists state text not null default '',
+  add column if not exists district text not null default '',
+  add column if not exists village text not null default '';
+
 drop trigger if exists trg_profiles_updated_at on public.profiles;
 create trigger trg_profiles_updated_at
   before update on public.profiles
@@ -57,7 +62,13 @@ create policy "profiles_update_own"
   using (auth.uid() = id)
   with check (auth.uid() = id);
 
--- Auto-create profile row when a user signs up
+drop policy if exists "profiles_delete_own" on public.profiles;
+create policy "profiles_delete_own"
+  on public.profiles for delete
+  to authenticated
+  using (auth.uid() = id);
+
+-- Auto-create profile row (and user_settings row when available) when a user signs up
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -73,6 +84,16 @@ begin
     coalesce(nullif(trim(new.raw_user_meta_data->>'city'), ''), 'Mumbai')
   )
   on conflict (id) do nothing;
+
+  if to_regclass('public.user_settings') is not null then
+    insert into public.user_settings (user_id, location_city_village)
+    values (
+      new.id,
+      coalesce(nullif(trim(new.raw_user_meta_data->>'city'), ''), '')
+    )
+    on conflict (user_id) do nothing;
+  end if;
+
   return new;
 end;
 $$;
@@ -107,10 +128,21 @@ create table if not exists public.products (
   image_url text check (image_url is null or image_url ~ '^https://'),
   negotiable boolean not null default true,
   featured boolean not null default false,
-  status text not null default 'ACTIVE' check (status in ('ACTIVE','SOLD')),
+  status text not null default 'ACTIVE' check (status in ('ACTIVE','SOLD','INACTIVE')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Additive columns for existing deployments
+alter table public.products
+  add column if not exists allow_whatsapp boolean not null default true,
+  add column if not exists show_phone boolean not null default true,
+  add column if not exists seller_avatar_url text;
+
+-- Safely widen products_status_check to support INACTIVE listings
+alter table public.products drop constraint if exists products_status_check;
+alter table public.products
+  add constraint products_status_check check (status in ('ACTIVE','SOLD','INACTIVE'));
 
 create index if not exists idx_products_status_created on public.products (status, created_at desc);
 create index if not exists idx_products_seller on public.products (seller_id, created_at desc);
@@ -393,3 +425,345 @@ create policy "product_photos_delete_own"
     bucket_id = 'product-photos'
     and (storage.foldername(name))[1] = auth.uid()::text
   );
+
+-- -----------------------------------------------------------------------------
+-- 8. USER SETTINGS (Owner-private preferences synced across devices)
+-- -----------------------------------------------------------------------------
+create table if not exists public.user_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  language_code text not null default 'en' check (language_code in ('en','hi')),
+  theme_mode text not null default 'SYSTEM' check (theme_mode in ('SYSTEM','LIGHT','DARK')),
+  notif_enabled boolean not null default true,
+  notif_chat boolean not null default true,
+  notif_inquiry boolean not null default true,
+  notif_product_updates boolean not null default true,
+  notif_saved_updates boolean not null default true,
+  notif_account boolean not null default true,
+  location_state text not null default '' check (char_length(location_state) <= 60),
+  location_district text not null default '' check (char_length(location_district) <= 60),
+  location_city_village text not null default '' check (char_length(location_city_village) <= 80),
+  nearby_radius_km integer not null default 10 check (nearby_radius_km in (0, 5, 10, 25, 100)),
+  location_permission_pref boolean not null default false,
+  show_phone_number boolean not null default true,
+  allow_calls boolean not null default true,
+  allow_whatsapp boolean not null default true,
+  preferred_contact text not null default 'CHAT' check (preferred_contact in ('CHAT','CALL','WHATSAPP')),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_user_settings_updated_at on public.user_settings;
+create trigger trg_user_settings_updated_at
+  before update on public.user_settings
+  for each row execute function public.set_updated_at();
+
+alter table public.user_settings enable row level security;
+
+drop policy if exists "user_settings_select_own" on public.user_settings;
+create policy "user_settings_select_own"
+  on public.user_settings for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "user_settings_insert_own" on public.user_settings;
+create policy "user_settings_insert_own"
+  on public.user_settings for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "user_settings_update_own" on public.user_settings;
+create policy "user_settings_update_own"
+  on public.user_settings for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "user_settings_delete_own" on public.user_settings;
+create policy "user_settings_delete_own"
+  on public.user_settings for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- -----------------------------------------------------------------------------
+-- 9. BLOCKED USERS + Bidirectional Messaging/Offer RLS Guard
+-- -----------------------------------------------------------------------------
+create table if not exists public.blocked_users (
+  blocker_id uuid not null references auth.users(id) on delete cascade,
+  blocked_user_id uuid not null references auth.users(id) on delete cascade,
+  blocked_user_name text not null default 'User' check (char_length(blocked_user_name) between 1 and 80),
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_user_id),
+  check (blocker_id <> blocked_user_id)
+);
+
+create index if not exists idx_blocked_users_blocker on public.blocked_users (blocker_id, created_at desc);
+create index if not exists idx_blocked_users_blocked on public.blocked_users (blocked_user_id);
+
+alter table public.blocked_users enable row level security;
+
+drop policy if exists "blocked_users_select_own" on public.blocked_users;
+create policy "blocked_users_select_own"
+  on public.blocked_users for select
+  to authenticated
+  using (auth.uid() = blocker_id);
+
+drop policy if exists "blocked_users_insert_own" on public.blocked_users;
+create policy "blocked_users_insert_own"
+  on public.blocked_users for insert
+  to authenticated
+  with check (auth.uid() = blocker_id and blocker_id <> blocked_user_id);
+
+drop policy if exists "blocked_users_delete_own" on public.blocked_users;
+create policy "blocked_users_delete_own"
+  on public.blocked_users for delete
+  to authenticated
+  using (auth.uid() = blocker_id);
+
+-- Helper used in RLS to block messaging/offers when either party blocked the other
+create or replace function public.is_blocked_between(user_a uuid, user_b uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.blocked_users b
+    where (b.blocker_id = user_a and b.blocked_user_id = user_b)
+       or (b.blocker_id = user_b and b.blocked_user_id = user_a)
+  );
+$$;
+
+grant execute on function public.is_blocked_between(uuid, uuid) to authenticated;
+
+drop policy if exists "offers_insert_buyer" on public.offers;
+create policy "offers_insert_buyer"
+  on public.offers for insert
+  to authenticated
+  with check (
+    auth.uid() = buyer_id
+    and buyer_id <> seller_id
+    and status = 'PENDING'
+    and not public.is_blocked_between(buyer_id, seller_id)
+  );
+
+drop policy if exists "conversations_insert_buyer" on public.conversations;
+create policy "conversations_insert_buyer"
+  on public.conversations for insert
+  to authenticated
+  with check (
+    auth.uid() = buyer_id
+    and buyer_id <> seller_id
+    and not public.is_blocked_between(buyer_id, seller_id)
+  );
+
+drop policy if exists "messages_insert_participant" on public.messages;
+create policy "messages_insert_participant"
+  on public.messages for insert
+  to authenticated
+  with check (
+    sender_id = auth.uid()
+    and exists (
+      select 1 from public.conversations c
+      where c.id = conversation_id
+        and (c.buyer_id = auth.uid() or c.seller_id = auth.uid())
+        and not public.is_blocked_between(c.buyer_id, c.seller_id)
+    )
+  );
+
+-- -----------------------------------------------------------------------------
+-- 10. SEARCH HISTORY (Owner-private recent searches)
+-- -----------------------------------------------------------------------------
+create table if not exists public.search_history (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  query text not null check (char_length(query) between 1 and 100),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_search_history_user on public.search_history (user_id, created_at desc);
+
+alter table public.search_history enable row level security;
+
+drop policy if exists "search_history_select_own" on public.search_history;
+create policy "search_history_select_own"
+  on public.search_history for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "search_history_insert_own" on public.search_history;
+create policy "search_history_insert_own"
+  on public.search_history for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "search_history_delete_own" on public.search_history;
+create policy "search_history_delete_own"
+  on public.search_history for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- -----------------------------------------------------------------------------
+-- 11. RECENTLY VIEWED PRODUCTS (Owner-private activity log)
+-- -----------------------------------------------------------------------------
+create table if not exists public.recently_viewed (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete cascade,
+  viewed_at timestamptz not null default now(),
+  primary key (user_id, product_id)
+);
+
+create index if not exists idx_recently_viewed_user on public.recently_viewed (user_id, viewed_at desc);
+
+alter table public.recently_viewed enable row level security;
+
+drop policy if exists "recently_viewed_select_own" on public.recently_viewed;
+create policy "recently_viewed_select_own"
+  on public.recently_viewed for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "recently_viewed_insert_own" on public.recently_viewed;
+create policy "recently_viewed_insert_own"
+  on public.recently_viewed for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "recently_viewed_update_own" on public.recently_viewed;
+create policy "recently_viewed_update_own"
+  on public.recently_viewed for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "recently_viewed_delete_own" on public.recently_viewed;
+create policy "recently_viewed_delete_own"
+  on public.recently_viewed for delete
+  to authenticated
+  using (auth.uid() = user_id);
+
+-- -----------------------------------------------------------------------------
+-- 12. PROBLEM REPORTS & COMPLAINTS (Saved securely for admin review)
+-- -----------------------------------------------------------------------------
+create table if not exists public.problem_reports (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  category text not null check (category in ('APP_BUG','LOGIN_ISSUE','UPLOAD_ISSUE','CHAT_ISSUE','COMPLAINT','OTHER')),
+  description text not null check (char_length(description) between 10 and 2000),
+  screenshot_url text check (screenshot_url is null or screenshot_url ~ '^https://'),
+  app_version text not null default '' check (char_length(app_version) <= 40),
+  device_info text not null default '' check (char_length(device_info) <= 120),
+  status text not null default 'OPEN' check (status in ('OPEN','IN_REVIEW','RESOLVED')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_problem_reports_user on public.problem_reports (user_id, created_at desc);
+
+alter table public.problem_reports enable row level security;
+
+drop policy if exists "problem_reports_select_own" on public.problem_reports;
+create policy "problem_reports_select_own"
+  on public.problem_reports for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "problem_reports_insert_own" on public.problem_reports;
+create policy "problem_reports_insert_own"
+  on public.problem_reports for insert
+  to authenticated
+  with check (auth.uid() = user_id and status = 'OPEN');
+
+-- -----------------------------------------------------------------------------
+-- 13. APP CONFIG (Optional admin-managed support contact & real update details)
+-- Leave empty until an administrator adds real support email/phone or release info.
+-- -----------------------------------------------------------------------------
+create table if not exists public.app_config (
+  key text primary key check (char_length(key) between 1 and 60),
+  value text not null default '' check (char_length(value) <= 500),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_config enable row level security;
+
+drop policy if exists "app_config_select_authenticated" on public.app_config;
+create policy "app_config_select_authenticated"
+  on public.app_config for select
+  to authenticated
+  using (true);
+
+-- Example admin SQL (run manually only with real values):
+-- insert into public.app_config (key, value) values
+--   ('support_email', 'support@yourdomain.com'),
+--   ('support_phone', '+91XXXXXXXXXX'),
+--   ('support_hours', 'Mon-Sat, 9 AM - 6 PM IST'),
+--   ('latest_version_name', '1.0.1'),
+--   ('latest_version_code', '2'),
+--   ('update_url', 'https://play.google.com/store/apps/details?id=com.buysellindia.app')
+-- on conflict (key) do update set value = excluded.value, updated_at = now();
+
+-- -----------------------------------------------------------------------------
+-- 14. STORAGE BUCKET: support-attachments (Private owner-only screenshots)
+-- -----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'support-attachments',
+  'support-attachments',
+  false,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "support_attachments_select_own" on storage.objects;
+create policy "support_attachments_select_own"
+  on storage.objects for select
+  to authenticated
+  using (
+    bucket_id = 'support-attachments'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "support_attachments_insert_own" on storage.objects;
+create policy "support_attachments_insert_own"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'support-attachments'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "support_attachments_delete_own" on storage.objects;
+create policy "support_attachments_delete_own"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'support-attachments'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- -----------------------------------------------------------------------------
+-- 15. SECURE ACCOUNT DELETION RPC (Self-only; never exposes service_role)
+-- -----------------------------------------------------------------------------
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  target_uid uuid := auth.uid();
+begin
+  if target_uid is null then
+    raise exception 'Authentication required to delete account.';
+  end if;
+
+  -- Remove user-owned auth row; FK cascades clean profiles, products, saved items,
+  -- conversations, messages, offers, settings, history, blocked_users, and reports.
+  delete from auth.users where id = target_uid;
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public;
+grant execute on function public.delete_my_account() to authenticated;

@@ -45,6 +45,9 @@ class SecureSessionStore(private val context: Context) {
                 phone = json.optString("phone", ""),
                 city = json.optString("city", "Mumbai"),
                 expiresAtEpochSec = json.optLong("expiresAtEpochSec", 0L),
+                email = json.optString("email", ""),
+                createdAt = json.optString("createdAt", ""),
+                avatarUrl = json.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
             )
         } catch (_: Exception) {
             clear()
@@ -61,6 +64,9 @@ class SecureSessionStore(private val context: Context) {
             put("phone", session.phone)
             put("city", session.city)
             put("expiresAtEpochSec", session.expiresAtEpochSec)
+            put("email", session.email)
+            put("createdAt", session.createdAt)
+            put("avatarUrl", session.avatarUrl ?: JSONObject.NULL)
         }
         val encrypted = encrypt(json.toString()) ?: return
         context.sessionDataStore.edit { prefs ->

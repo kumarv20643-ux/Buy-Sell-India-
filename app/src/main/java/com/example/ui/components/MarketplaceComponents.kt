@@ -90,6 +90,7 @@ fun ProductVisual(
         )
     } else {
         // Stylized category showcase when no photo is attached
+        val surfaceColor = MaterialTheme.colorScheme.surface
         Box(
             modifier = modifier
                 .background(
@@ -97,7 +98,7 @@ fun ProductVisual(
                         colors = listOf(
                             product.category.bgColor,
                             product.category.bgColor.copy(alpha = 0.65f),
-                            Color.White,
+                            surfaceColor,
                         ),
                     ),
                 ),
@@ -107,18 +108,18 @@ fun ProductVisual(
                 modifier = Modifier
                     .size(92.dp)
                     .clip(CircleShape)
-                    .background(product.category.tintColor.copy(alpha = 0.10f)),
+                    .background(product.category.tintColor.copy(alpha = 0.12f)),
             )
             Box(
                 modifier = Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.9f)),
+                    .background(surfaceColor.copy(alpha = 0.92f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = product.category.icon,
-                    contentDescription = product.category.label,
+                    contentDescription = stringResource(product.category.labelRes),
                     tint = product.category.tintColor,
                     modifier = Modifier.size(32.dp),
                 )
@@ -211,7 +212,7 @@ fun FeaturedProductCard(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.94f)),
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -305,7 +306,7 @@ fun FeaturedProductCard(
                                 )
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Text(
-                                    text = "Verified",
+                                    text = stringResource(R.string.badge_verified),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = VerifiedEmerald,
                                 )
@@ -353,7 +354,7 @@ fun ProductGridCard(
                     product = product,
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (product.isSold) {
+                if (product.isSold || product.isInactive) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -362,12 +363,12 @@ fun ProductGridCard(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.surface,
                         ) {
                             Text(
-                                text = stringResource(R.string.badge_sold),
+                                text = stringResource(if (product.isSold) R.string.badge_sold else R.string.badge_inactive),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF0E1B33),
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
@@ -375,13 +376,13 @@ fun ProductGridCard(
                 } else {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = Color.White.copy(alpha = 0.94f),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(6.dp),
                     ) {
                         Text(
-                            text = product.condition.label,
+                            text = stringResource(product.condition.labelRes),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -400,7 +401,7 @@ fun ProductGridCard(
                         modifier = Modifier
                             .size(30.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.92f)),
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

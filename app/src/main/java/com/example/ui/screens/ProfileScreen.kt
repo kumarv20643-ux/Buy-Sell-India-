@@ -29,7 +29,9 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.LocalOffer
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,11 +66,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.IndianCities
 import com.example.model.OfferRecord
 import com.example.model.OfferStatus
 import com.example.model.Product
+import com.example.model.ProductStatus
 import com.example.model.UserProfile
 import com.example.model.formatInr
 import com.example.ui.components.CityPickerSheet
@@ -95,11 +100,14 @@ fun ProfileScreen(
     onDeleteListing: (String) -> Unit,
     onRespondOffer: (offerId: String, accept: Boolean) -> Unit,
     onSellClick: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onSetListingStatus: (String, ProductStatus) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
     var showCitySheet by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
     val user = uiState.currentUser
     val ownerListings = uiState.ownerListings
@@ -132,25 +140,45 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
                         )
-                        if (user != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = { showEditSheet = true },
                                 modifier = Modifier.testTag("profile_edit_button"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Edit,
-                                    contentDescription = "Edit profile",
+                                    contentDescription = stringResource(R.string.profile_edit_title),
+                                    tint = Color.White,
+                                )
+                            }
+                            IconButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.testTag("profile_settings_icon_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = stringResource(R.string.cd_settings),
                                     tint = Color.White,
                                 )
                             }
                         }
                     }
 
-                    if (user != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        if (!user.avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = user.avatarUrl,
+                                contentDescription = stringResource(R.string.cd_user_avatar),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(62.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White),
+                            )
+                        } else {
                             Box(
                                 modifier = Modifier
                                     .size(62.dp)
@@ -164,6 +192,7 @@ fun ProfileScreen(
                                     color = RoyalBlue,
                                 )
                             }
+                        }
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
@@ -196,7 +225,6 @@ fun ProfileScreen(
                                 )
                             }
                         }
-                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -263,6 +291,10 @@ fun ProfileScreen(
                             product = listing,
                             onClick = { onProductClick(listing.id) },
                             onToggleSold = { onToggleSold(listing) },
+                            onToggleInactive = {
+                                val next = if (listing.isInactive) ProductStatus.ACTIVE else ProductStatus.INACTIVE
+                                onSetListingStatus(listing.id, next)
+                            },
                             onDelete = { onDeleteListing(listing.id) },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
@@ -326,6 +358,40 @@ fun ProfileScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable(onClick = onOpenSettings)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("profile_open_settings_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.profile_open_settings),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = stringResource(R.string.profile_settings_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
                             .clickable { showCitySheet = true }
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                             .testTag("profile_city_setting"),
@@ -339,7 +405,7 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Browse Filter City",
+                                text = stringResource(R.string.select_city_title),
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
@@ -358,7 +424,7 @@ fun ProfileScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(onClick = onSignOutClick)
+                            .clickable { showLogoutDialog = true }
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                             .testTag("profile_sign_out_button"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -389,13 +455,37 @@ fun ProfileScreen(
         )
     }
 
-    if (showEditSheet && user != null) {
+    if (showEditSheet) {
         EditProfileSheet(
             user = user,
             onDismiss = { showEditSheet = false },
             onSave = { name, phone, city ->
                 onUpdateProfile(name, phone, city) {
                     showEditSheet = false
+                }
+            },
+        )
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text(stringResource(R.string.logout_confirm_title)) },
+            text = { Text(stringResource(R.string.logout_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                        onSignOutClick()
+                    },
+                    modifier = Modifier.testTag("profile_confirm_logout_button"),
+                ) {
+                    Text(stringResource(R.string.logout_confirm_button), color = AlertCrimson)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )
@@ -437,6 +527,7 @@ private fun OwnerListingRow(
     product: Product,
     onClick: () -> Unit,
     onToggleSold: () -> Unit,
+    onToggleInactive: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -468,10 +559,16 @@ private fun OwnerListingRow(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    val statusLabel = stringResource(product.status.labelRes)
+                    val statusColor = when (product.status) {
+                        ProductStatus.ACTIVE -> VerifiedEmerald
+                        ProductStatus.SOLD -> AlertCrimson
+                        ProductStatus.INACTIVE -> FeaturedAmber
+                    }
                     Text(
-                        text = if (product.isSold) "Sold • ${product.city}" else "Active • ${product.city}",
+                        text = "$statusLabel • ${product.city}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (product.isSold) AlertCrimson else VerifiedEmerald,
+                        color = statusColor,
                     )
                 }
             }
@@ -480,6 +577,14 @@ private fun OwnerListingRow(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                TextButton(
+                    onClick = onToggleInactive,
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Text(
+                        text = stringResource(if (product.isInactive) R.string.profile_relist else R.string.profile_mark_inactive),
+                    )
+                }
                 TextButton(
                     onClick = onToggleSold,
                     modifier = Modifier.height(48.dp),
@@ -643,7 +748,7 @@ private fun OfferHistoryRow(
                             .height(48.dp)
                             .testTag("offer_decline_${offer.id}"),
                     ) {
-                        Text("Decline", color = AlertCrimson)
+                        Text(stringResource(R.string.profile_decline), color = AlertCrimson)
                     }
                     Button(
                         onClick = onAccept,
@@ -652,7 +757,7 @@ private fun OfferHistoryRow(
                             .height(48.dp)
                             .testTag("offer_accept_${offer.id}"),
                     ) {
-                        Text("Accept")
+                        Text(stringResource(R.string.profile_accept))
                     }
                 }
             }
@@ -731,7 +836,7 @@ private fun EditProfileSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Edit Profile", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.profile_edit_title), style = MaterialTheme.typography.headlineSmall)
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.take(80) },
@@ -776,7 +881,7 @@ private fun EditProfileSheet(
                     .fillMaxWidth()
                     .height(50.dp),
             ) {
-                Text("Save Changes")
+                Text(stringResource(R.string.common_save))
             }
         }
     }

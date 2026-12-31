@@ -94,9 +94,14 @@ fun SellProductScreen(
         description: String,
         sellerPhone: String?,
         allowCalls: Boolean,
+        allowWhatsapp: Boolean,
+        showPhone: Boolean,
         negotiable: Boolean,
         featured: Boolean,
     ) -> Unit,
+    defaultAllowCalls: Boolean = true,
+    defaultAllowWhatsapp: Boolean = true,
+    defaultShowPhone: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val listingCities = remember { IndianCities.filterNot { it == "All India" } }
@@ -108,7 +113,9 @@ fun SellProductScreen(
     var locality by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var sellerPhone by remember(defaultPhone) { mutableStateOf(defaultPhone.filter { it.isDigit() }.take(10)) }
-    var allowCalls by remember { mutableStateOf(true) }
+    var allowCalls by remember(defaultAllowCalls) { mutableStateOf(defaultAllowCalls) }
+    var allowWhatsapp by remember(defaultAllowWhatsapp) { mutableStateOf(defaultAllowWhatsapp) }
+    var showPhone by remember(defaultShowPhone) { mutableStateOf(defaultShowPhone) }
     var tagGpsLocation by remember { mutableStateOf(currentLocation != null) }
     var category by remember { mutableStateOf(MarketplaceCategory.MOBILES) }
     var condition by remember { mutableStateOf(ItemCondition.LIKE_NEW) }
@@ -210,7 +217,7 @@ fun SellProductScreen(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.94f)),
+                                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
@@ -310,8 +317,8 @@ fun SellProductScreen(
                         OutlinedTextField(
                             value = warrantyInfo,
                             onValueChange = { warrantyInfo = it.take(120) },
-                            label = { Text("Warranty / Bill Info (Optional)") },
-                            placeholder = { Text("e.g. 6 months brand warranty left") },
+                            label = { Text(stringResource(R.string.sell_field_warranty)) },
+                            placeholder = { Text(stringResource(R.string.sell_field_warranty_hint)) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -324,14 +331,14 @@ fun SellProductScreen(
                                 FilterChip(
                                     selected = selected,
                                     onClick = { category = item },
-                                    label = { Text(item.label) },
+                                    label = { Text(stringResource(item.labelRes)) },
                                     leadingIcon = {
                                         Icon(item.icon, contentDescription = null, modifier = Modifier.size(16.dp))
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = Color.White,
-                                        selectedLeadingIconColor = Color.White,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
                                     ),
                                     modifier = Modifier.height(48.dp),
                                 )
@@ -344,7 +351,7 @@ fun SellProductScreen(
                                 FilterChip(
                                     selected = condition == item,
                                     onClick = { condition = item },
-                                    label = { Text(item.label) },
+                                    label = { Text(stringResource(item.labelRes)) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                         selectedLabelColor = MaterialTheme.colorScheme.primary,
@@ -494,7 +501,7 @@ fun SellProductScreen(
                             )
                         }
 
-                        // Call & WhatsApp Visibility
+                        // Call, WhatsApp & Phone Visibility
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -515,14 +522,54 @@ fun SellProductScreen(
                             )
                         }
 
-                        if (allowCalls) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sell_allow_whatsapp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(
+                                checked = allowWhatsapp,
+                                onCheckedChange = {
+                                    allowWhatsapp = it
+                                    phoneError = null
+                                },
+                                modifier = Modifier.testTag("sell_allow_whatsapp_switch"),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sell_show_phone),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(
+                                checked = showPhone,
+                                onCheckedChange = {
+                                    showPhone = it
+                                    phoneError = null
+                                },
+                                modifier = Modifier.testTag("sell_show_phone_switch"),
+                            )
+                        }
+
+                        if (allowCalls || allowWhatsapp || showPhone) {
                             OutlinedTextField(
                                 value = sellerPhone,
                                 onValueChange = {
                                     sellerPhone = it.filter { ch -> ch.isDigit() }.take(10)
                                     phoneError = null
                                 },
-                                label = { Text("Contact Mobile (+91)") },
+                                label = { Text(stringResource(R.string.auth_phone)) },
                                 prefix = { Text("+91 ", fontWeight = FontWeight.SemiBold) },
                                 leadingIcon = { Icon(Icons.Outlined.PhoneAndroid, contentDescription = null) },
                                 singleLine = true,
@@ -613,8 +660,9 @@ fun SellProductScreen(
                             descriptionError = "Add a description (at least 10 characters)."
                             valid = false
                         }
-                        if (allowCalls && (sellerPhone.length != 10 || sellerPhone.first() !in '6'..'9')) {
-                            phoneError = "Enter a valid 10-digit mobile number or disable Call/WhatsApp."
+                        val needsPhone = allowCalls || allowWhatsapp || showPhone
+                        if (needsPhone && (sellerPhone.length != 10 || sellerPhone.first() !in '6'..'9')) {
+                            phoneError = "Enter a valid 10-digit mobile number or disable phone contact options."
                             valid = false
                         }
                         if (valid && amount != null) {
@@ -630,8 +678,10 @@ fun SellProductScreen(
                                 brand,
                                 warrantyInfo,
                                 trimmedDesc,
-                                if (allowCalls) sellerPhone else null,
+                                if (needsPhone) sellerPhone else null,
                                 allowCalls,
+                                allowWhatsapp,
+                                showPhone,
                                 isNegotiable,
                                 isFeatured,
                             )
@@ -644,10 +694,10 @@ fun SellProductScreen(
                         .testTag("sell_publish_button"),
                 ) {
                     if (isSubmitting) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.5.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.5.dp)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = if (isUploadingPhoto) "Uploading photo…" else "Publishing…",
+                            text = stringResource(if (isUploadingPhoto) R.string.sell_uploading_photo else R.string.common_loading),
                             style = MaterialTheme.typography.titleMedium,
                         )
                     } else {

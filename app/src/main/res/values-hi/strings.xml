@@ -1,0 +1,495 @@
+<resources>
+    <string name="app_name">Buy Sell India</string>
+    <string name="brand_wordmark">BUY SELL INDIA</string>
+    <string name="brand_tagline">पूरे भारत में भरोसेमंद सौदे</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">होम</string>
+    <string name="nav_search">खोजें</string>
+    <string name="nav_sell">बेचें</string>
+    <string name="nav_chat">चैट</string>
+    <string name="nav_profile">प्रोफ़ाइल</string>
+
+    <!-- Common -->
+    <string name="cd_back">वापस जाएँ</string>
+    <string name="cd_share">लिस्टिंग शेयर करें</string>
+    <string name="cd_wishlist_add">पसंदीदा में सहेजें</string>
+    <string name="cd_wishlist_remove">पसंदीदा से हटाएँ</string>
+    <string name="cd_clear_search">खोज साफ़ करें</string>
+    <string name="cd_select_city">शहर चुनें</string>
+    <string name="cd_notifications">सहेजे गए सामान</string>
+    <string name="cd_verified_seller">सत्यापित विक्रेता</string>
+    <string name="cd_product_image">उत्पाद की फ़ोटो</string>
+    <string name="cd_hero_banner">फ़ीचर्ड मार्केटप्लेस बैनर</string>
+    <string name="cd_toggle_password">पासवर्ड दिखाएँ या छिपाएँ</string>
+    <string name="cd_pick_photo">उत्पाद की फ़ोटो चुनें</string>
+    <string name="cd_remove_photo">चुनी गई फ़ोटो हटाएँ</string>
+    <string name="cd_send_message">संदेश भेजें</string>
+    <string name="cd_refresh">रीफ़्रेश करें</string>
+    <string name="cd_settings">सेटिंग्स</string>
+    <string name="cd_more_options">अधिक विकल्प</string>
+    <string name="cd_delete_item">आइटम हटाएँ</string>
+    <string name="cd_user_avatar">प्रोफ़ाइल फ़ोटो</string>
+
+    <string name="common_cancel">रद्द करें</string>
+    <string name="common_confirm">पुष्टि करें</string>
+    <string name="common_save">सहेजें</string>
+    <string name="common_done">हो गया</string>
+    <string name="common_close">बंद करें</string>
+    <string name="common_delete">हटाएँ</string>
+    <string name="common_edit">संपादित करें</string>
+    <string name="common_retry">फिर से प्रयास करें</string>
+    <string name="common_loading">लोड हो रहा है…</string>
+    <string name="common_submit">जमा करें</string>
+    <string name="common_yes">हाँ</string>
+    <string name="common_no">नहीं</string>
+    <string name="common_clear">साफ़ करें</string>
+    <string name="common_clear_all">सभी साफ़ करें</string>
+    <string name="common_enabled">चालू</string>
+    <string name="common_disabled">बंद</string>
+    <string name="common_not_available">उपलब्ध नहीं</string>
+    <string name="common_not_set">सेट नहीं है</string>
+
+    <!-- Categories, Conditions, Sort, Status -->
+    <string name="cat_all">सभी</string>
+    <string name="cat_mobiles">मोबाइल</string>
+    <string name="cat_vehicles">वाहन</string>
+    <string name="cat_electronics">इलेक्ट्रॉनिक्स</string>
+    <string name="cat_home">घर और लिविंग</string>
+    <string name="cat_fashion">फ़ैशन</string>
+    <string name="cat_appliances">उपकरण</string>
+    <string name="cat_books">किताबें और खेल</string>
+
+    <string name="cond_brand_new">बिल्कुल नया</string>
+    <string name="cond_like_new">लगभग नया</string>
+    <string name="cond_gently_used">हल्का उपयोग किया</string>
+    <string name="cond_refurbished">रीफ़र्बिश्ड</string>
+
+    <string name="radius_all">सभी दूरी</string>
+    <string name="radius_5">5 किमी</string>
+    <string name="radius_10">10 किमी</string>
+    <string name="radius_25">25 किमी</string>
+    <string name="radius_100">100 किमी</string>
+
+    <string name="status_active">सक्रिय</string>
+    <string name="status_sold">बिक गया</string>
+    <string name="status_inactive">निष्क्रिय</string>
+
+    <string name="offer_type_offer">ऑफ़र</string>
+    <string name="offer_type_buy_request">खरीद अनुरोध</string>
+    <string name="offer_status_pending">लंबित</string>
+    <string name="offer_status_accepted">स्वीकृत</string>
+    <string name="offer_status_declined">अस्वीकृत</string>
+
+    <!-- Home -->
+    <string name="home_search_hint">मोबाइल, बाइक, लैपटॉप खोजें…</string>
+    <string name="home_hero_eyebrow">सत्यापित मार्केटप्लेस</string>
+    <string name="home_hero_title">समझदारी से खरीदें, पूरे भारत में तेज़ी से बेचें।</string>
+    <string name="home_hero_cta">डील देखें</string>
+    <string name="home_hero_sell_cta">अभी बेचें</string>
+    <string name="home_categories_title">श्रेणियाँ देखें</string>
+    <string name="home_featured_title">फ़ीचर्ड उत्पाद</string>
+    <string name="home_latest_title">नवीनतम उत्पाद</string>
+    <string name="home_see_all">सभी देखें</string>
+    <string name="badge_featured">फ़ीचर्ड</string>
+    <string name="badge_negotiable">मोलभाव संभव</string>
+    <string name="badge_sold">बिक गया</string>
+    <string name="badge_inactive">निष्क्रिय</string>
+    <string name="badge_verified">सत्यापित</string>
+    <string name="select_city_title">अपना शहर चुनें</string>
+    <string name="all_india">पूरा भारत</string>
+    <string name="home_empty_title">कोई लिस्टिंग नहीं मिली</string>
+    <string name="home_empty_subtitle">दूसरा शहर चुनें या उत्पाद डालने के लिए बेचें दबाएँ।</string>
+
+    <!-- Search & Nearby -->
+    <string name="search_title">मार्केटप्लेस खोजें</string>
+    <string name="search_placeholder">आप क्या खोज रहे हैं?</string>
+    <string name="search_recent">हाल की खोजें</string>
+    <string name="search_empty_title">कोई मिलती लिस्टिंग नहीं</string>
+    <string name="search_empty_subtitle">कोई दूसरा शब्द खोजें, दूरी बढ़ाएँ या पूरा भारत चुनें।</string>
+    <string name="search_reset_filters">फ़िल्टर रीसेट करें</string>
+    <string name="search_near_me">मेरे पास</string>
+    <string name="search_location_on">GPS चालू</string>
+    <string name="search_results_count">%1$d परिणाम</string>
+    <string name="sort_newest">नवीनतम पहले</string>
+    <string name="sort_nearest">नज़दीकी पहले</string>
+    <string name="sort_price_low">कीमत: कम से अधिक</string>
+    <string name="sort_price_high">कीमत: अधिक से कम</string>
+
+    <!-- Product Details & Contact -->
+    <string name="details_specs_title">मुख्य विवरण</string>
+    <string name="details_description_title">विवरण</string>
+    <string name="details_seller_title">विक्रेता जानकारी</string>
+    <string name="details_similar_title">मिलती-जुलती लिस्टिंग</string>
+    <string name="details_make_offer">ऑफ़र भेजें</string>
+    <string name="details_contact_seller">अभी खरीदें</string>
+    <string name="details_call">कॉल</string>
+    <string name="details_whatsapp">व्हाट्सएप</string>
+    <string name="details_chat">चैट</string>
+    <string name="details_offer_title">ऑफ़र भेजें</string>
+    <string name="details_offer_hint">आपकी ऑफ़र कीमत (₹)</string>
+    <string name="details_offer_note_hint">विक्रेता के लिए छोटा संदेश लिखें</string>
+    <string name="details_offer_submit">ऑफ़र भेजें</string>
+    <string name="details_buy_title">खरीद की पुष्टि</string>
+    <string name="details_buy_confirm">खरीद अनुरोध भेजें</string>
+    <string name="details_safety_tip">हमेशा सार्वजनिक स्थान पर मिलें और भुगतान से पहले सामान की जाँच करें।</string>
+    <string name="details_spec_category">श्रेणी</string>
+    <string name="details_spec_condition">स्थिति</string>
+    <string name="details_spec_brand">ब्रांड</string>
+    <string name="details_spec_warranty">वारंटी</string>
+    <string name="details_spec_location">स्थान</string>
+    <string name="details_block_seller">यूज़र ब्लॉक करें</string>
+    <string name="details_unblock_seller">अनब्लॉक करें</string>
+    <string name="details_seller_blocked_note">आपने इस यूज़र को ब्लॉक किया है। चैट या ऑफ़र के लिए अनब्लॉक करें।</string>
+    <string name="details_phone_hidden">विक्रेता ने अपना मोबाइल नंबर निजी रखा है।</string>
+    <string name="details_report_listing">समस्या की रिपोर्ट करें</string>
+    <string name="details_owner_listing_badge">आपकी लिस्टिंग</string>
+
+    <!-- Sell -->
+    <string name="sell_title">उत्पाद बेचें</string>
+    <string name="sell_subtitle">फ़ोटो अपलोड करें और पूरे भारत के खरीदारों तक पहुँचें</string>
+    <string name="sell_photo_title">उत्पाद की फ़ोटो</string>
+    <string name="sell_photo_hint">फ़ोन से फ़ोटो चुनने के लिए टैप करें</string>
+    <string name="sell_field_title">उत्पाद का नाम</string>
+    <string name="sell_field_title_hint">जैसे: OnePlus 12 256GB</string>
+    <string name="sell_field_category">श्रेणी</string>
+    <string name="sell_field_condition">स्थिति</string>
+    <string name="sell_field_price">कीमत (₹)</string>
+    <string name="sell_field_price_hint">जैसे: 42000</string>
+    <string name="sell_field_negotiable">कीमत में मोलभाव संभव है</string>
+    <string name="sell_field_brand">ब्रांड / मॉडल</string>
+    <string name="sell_field_brand_hint">जैसे: OnePlus</string>
+    <string name="sell_field_city">शहर</string>
+    <string name="sell_field_locality">इलाका / क्षेत्र</string>
+    <string name="sell_field_locality_hint">जैसे: गोमती नगर</string>
+    <string name="sell_field_warranty">वारंटी / बिल जानकारी</string>
+    <string name="sell_field_warranty_hint">जैसे: 6 महीने की ब्रांड वारंटी बाकी</string>
+    <string name="sell_field_description">विवरण</string>
+    <string name="sell_field_description_hint">सामान कितना पुराना है, स्थिति, बिल और साथ में मिलने वाले सामान लिखें…</string>
+    <string name="sell_field_featured">फ़ीचर्ड लिस्टिंग के रूप में हाइलाइट करें</string>
+    <string name="sell_allow_calls">कॉल संपर्क की अनुमति दें</string>
+    <string name="sell_allow_whatsapp">व्हाट्सएप संपर्क की अनुमति दें</string>
+    <string name="sell_show_phone">लिस्टिंग पर मोबाइल नंबर दिखाएँ</string>
+    <string name="sell_use_location">नज़दीकी खोज के लिए GPS लोकेशन जोड़ें</string>
+    <string name="sell_submit">लिस्टिंग प्रकाशित करें</string>
+    <string name="sell_uploading_photo">फ़ोटो अपलोड हो रही है…</string>
+
+    <!-- Chat -->
+    <string name="chat_title">संदेश</string>
+    <string name="chat_empty_title">अभी कोई बातचीत नहीं</string>
+    <string name="chat_empty_subtitle">किसी भी उत्पाद को खोलें और विक्रेता से बात करने के लिए चैट दबाएँ।</string>
+    <string name="chat_input_hint">संदेश लिखें…</string>
+    <string name="chat_blocked_banner">यह यूज़र ब्लॉक है, इसलिए संदेश भेजना बंद है।</string>
+    <string name="chat_block_confirm_title">%1$s को ब्लॉक करें?</string>
+    <string name="chat_block_confirm_body">इसके बाद वे आपको संदेश या आपकी लिस्टिंग पर ऑफ़र नहीं भेज पाएंगे।</string>
+    <string name="chat_user_blocked_badge">ब्लॉक</string>
+
+    <!-- Auth -->
+    <string name="auth_login">लॉग इन</string>
+    <string name="auth_signup">साइन अप</string>
+    <string name="auth_welcome_login">फिर से स्वागत है</string>
+    <string name="auth_welcome_signup">अपना खाता बनाएँ</string>
+    <string name="auth_subtitle_login">अपने मोबाइल नंबर और पासवर्ड से लॉग इन करें।</string>
+    <string name="auth_subtitle_signup">पूरे भारत के खरीदारों और विक्रेताओं से जुड़ें।</string>
+    <string name="auth_full_name">पूरा नाम</string>
+    <string name="auth_phone">मोबाइल नंबर</string>
+    <string name="auth_password">पासवर्ड</string>
+    <string name="auth_confirm_password">पासवर्ड की पुष्टि करें</string>
+    <string name="auth_submit_login">लॉग इन करें</string>
+    <string name="auth_submit_signup">खाता बनाएँ</string>
+    <string name="auth_switch_to_signup">Buy Sell India पर नए हैं? साइन अप करें</string>
+    <string name="auth_switch_to_login">पहले से खाता है? लॉग इन करें</string>
+
+    <!-- Profile -->
+    <string name="profile_title">मेरी प्रोफ़ाइल</string>
+    <string name="profile_tab_listings">मेरी लिस्टिंग</string>
+    <string name="profile_tab_saved">सहेजे गए</string>
+    <string name="profile_tab_offers">ऑफ़र</string>
+    <string name="profile_stat_listings">लिस्टिंग</string>
+    <string name="profile_stat_saved">सहेजे गए</string>
+    <string name="profile_stat_offers">ऑफ़र</string>
+    <string name="profile_empty_listings">आपने अभी कोई सामान नहीं डाला है। पहला उत्पाद डालने के लिए बेचें दबाएँ।</string>
+    <string name="profile_empty_saved">अभी कोई सहेजा गया सामान नहीं। दिल का निशान दबाकर सामान सहेजें।</string>
+    <string name="profile_empty_offers">अभी कोई ऑफ़र नहीं। उत्पाद खोलकर विक्रेता को ऑफ़र भेजें।</string>
+    <string name="profile_mark_sold">बिक गया चिह्नित करें</string>
+    <string name="profile_mark_inactive">निष्क्रिय करें</string>
+    <string name="profile_relist">फिर सक्रिय करें</string>
+    <string name="profile_delete">हटाएँ</string>
+    <string name="profile_sign_out">लॉग आउट</string>
+    <string name="profile_open_settings">सेटिंग्स</string>
+    <string name="profile_settings_subtitle">खाता, भाषा, थीम, गोपनीयता, गतिविधि और सहायता</string>
+    <string name="profile_accept">स्वीकार करें</string>
+    <string name="profile_decline">अस्वीकार करें</string>
+    <string name="profile_edit_title">प्रोफ़ाइल संपादित करें</string>
+    <string name="profile_edit_saved">प्रोफ़ाइल सफलतापूर्वक अपडेट हो गई।</string>
+    <string name="profile_delete_confirm_title">लिस्टिंग हटाएँ?</string>
+    <string name="profile_delete_confirm_body">यह आपकी लिस्टिंग को मार्केटप्लेस से स्थायी रूप से हटा देगा।</string>
+
+    <!-- ==================== SETTINGS HUB ==================== -->
+    <string name="settings_title">सेटिंग्स</string>
+    <string name="settings_subtitle">अपना खाता, पसंद और गोपनीयता प्रबंधित करें</string>
+
+    <string name="settings_cat_account">खाता और गतिविधि</string>
+    <string name="settings_cat_preferences">ऐप प्राथमिकताएँ</string>
+    <string name="settings_cat_location_contact">स्थान और संपर्क</string>
+    <string name="settings_cat_privacy_safety">गोपनीयता और सुरक्षा</string>
+    <string name="settings_cat_support_info">सहायता और जानकारी</string>
+    <string name="settings_cat_session">सत्र</string>
+
+    <!-- 15 Section Titles & Subtitles -->
+    <string name="settings_account_title">खाता सेटिंग्स</string>
+    <string name="settings_account_sub">प्रोफ़ाइल, मोबाइल, फ़ोटो, पासवर्ड और खाता हटाएँ</string>
+
+    <string name="settings_language_title">भाषा (Language)</string>
+    <string name="settings_language_sub">हिंदी / English</string>
+
+    <string name="settings_appearance_title">दिखावट (Appearance)</string>
+    <string name="settings_appearance_sub">लाइट, डार्क या सिस्टम डिफ़ॉल्ट</string>
+
+    <string name="settings_notifications_title">सूचनाएँ (Notifications)</string>
+    <string name="settings_notifications_sub">चैट, पूछताछ, लिस्टिंग और खाता अलर्ट</string>
+
+    <string name="settings_location_title">स्थान सेटिंग्स</string>
+    <string name="settings_location_sub">राज्य, ज़िला, गाँव, GPS और 10 किमी नज़दीकी खोज</string>
+
+    <string name="settings_privacy_title">गोपनीयता और सुरक्षा</string>
+    <string name="settings_privacy_sub">फ़ोन दृश्यता, पासवर्ड और सक्रिय लॉग इन सत्र</string>
+
+    <string name="settings_help_title">सहायता और समर्थन</string>
+    <string name="settings_help_sub">FAQ, खरीदार/विक्रेता गाइड और ग्राहक सहायता</string>
+
+    <string name="settings_about_title">ऐप के बारे में</string>
+    <string name="settings_about_sub">Buy Sell India जानकारी, नीतियाँ, रेट और शेयर</string>
+
+    <string name="settings_activity_title">मेरी गतिविधि</string>
+    <string name="settings_activity_sub">पोस्ट की गई, सक्रिय, बिकी, निष्क्रिय, सहेजी व देखी</string>
+
+    <string name="settings_logout_title">लॉग आउट</string>
+    <string name="settings_logout_sub">अपना डेटा हटाए बिना सुरक्षित रूप से बाहर निकलें</string>
+
+    <string name="settings_version_title">ऐप वर्ज़न और अपडेट</string>
+    <string name="settings_version_sub">वर्ज़न %1$s (बिल्ड %2$d)</string>
+
+    <string name="settings_search_history_title">खोज इतिहास</string>
+    <string name="settings_search_history_sub">हाल की खोजें देखें या साफ़ करें</string>
+
+    <string name="settings_blocked_users_title">ब्लॉक किए गए यूज़र</string>
+    <string name="settings_blocked_users_sub">संदेश भेजने से रोके गए यूज़र प्रबंधित करें</string>
+
+    <string name="settings_contact_prefs_title">संपर्क प्राथमिकताएँ</string>
+    <string name="settings_contact_prefs_sub">कॉल, व्हाट्सएप और मोबाइल नंबर दृश्यता</string>
+
+    <string name="settings_report_problem_title">समस्या की रिपोर्ट करें</string>
+    <string name="settings_report_problem_sub">बग, लॉग इन, अपलोड या चैट समस्या बताएँ</string>
+
+    <!-- Section 1: Account Settings -->
+    <string name="account_photo_change">फ़ोटो बदलें</string>
+    <string name="account_photo_uploading">फ़ोटो अपलोड हो रही है…</string>
+    <string name="account_photo_updated">प्रोफ़ाइल फ़ोटो अपडेट हो गई।</string>
+    <string name="account_info_header">खाता जानकारी</string>
+    <string name="account_registered_mobile">पंजीकृत मोबाइल</string>
+    <string name="account_joined_date">सदस्य बने</string>
+    <string name="account_user_id">खाता आईडी</string>
+    <string name="account_edit_profile_header">प्रोफ़ाइल जानकारी संपादित करें</string>
+    <string name="account_save_profile">प्रोफ़ाइल बदलाव सहेजें</string>
+    <string name="account_security_header">सुरक्षा और खाता नियंत्रण</string>
+    <string name="account_change_password">पासवर्ड बदलें</string>
+    <string name="account_change_password_sub">अपना पासवर्ड सुरक्षित रूप से अपडेट करें</string>
+    <string name="account_current_password">वर्तमान पासवर्ड</string>
+    <string name="account_new_password">नया पासवर्ड (कम से कम 8 अक्षर)</string>
+    <string name="account_confirm_new_password">नया पासवर्ड फिर लिखें</string>
+    <string name="account_password_updated">पासवर्ड सफलतापूर्वक बदल दिया गया।</string>
+    <string name="account_password_mismatch">दोनों नए पासवर्ड मेल नहीं खाते।</string>
+    <string name="account_password_too_short">पासवर्ड कम से कम 8 अक्षरों का होना चाहिए।</string>
+    <string name="account_password_required">पुष्टि के लिए वर्तमान पासवर्ड लिखें।</string>
+    <string name="account_delete_title">खाता स्थायी रूप से हटाएँ</string>
+    <string name="account_delete_sub">अपनी प्रोफ़ाइल, लिस्टिंग, सहेजे सामान और संदेश स्थायी रूप से हटाएँ</string>
+    <string name="account_delete_confirm_title">अपना खाता हटाएँ?</string>
+    <string name="account_delete_confirm_body">यह कार्रवाई वापस नहीं हो सकती। आपकी सभी लिस्टिंग, सहेजे उत्पाद, सेटिंग्स और चैट स्थायी रूप से हटा दिए जाएंगे।</string>
+    <string name="account_delete_type_hint">पुष्टि के लिए DELETE लिखें</string>
+    <string name="account_delete_button">स्थायी रूप से हटाएँ</string>
+
+    <!-- Section 2: Language Settings -->
+    <string name="lang_english">English</string>
+    <string name="lang_english_sub">Display menus, buttons and settings in English</string>
+    <string name="lang_hindi">हिंदी (Hindi)</string>
+    <string name="lang_hindi_sub">मेनू, बटन और सेटिंग्स हिंदी में दिखाएँ</string>
+    <string name="lang_note">भाषा तुरंत पूरे ऐप में लागू हो जाएगी। विक्रेताओं द्वारा लिखे गए उत्पाद के नाम और विवरण नहीं बदले जाएंगे।</string>
+    <string name="lang_saved">भाषा अपडेट हो गई।</string>
+
+    <!-- Section 3: Appearance Settings -->
+    <string name="theme_light">लाइट मोड</string>
+    <string name="theme_light_sub">दिन में स्पष्ट और उजला दिखाव</string>
+    <string name="theme_dark">डार्क मोड</string>
+    <string name="theme_dark_sub">रात में आँखों के लिए आरामदायक गहरा दिखाव</string>
+    <string name="theme_system">सिस्टम डिफ़ॉल्ट</string>
+    <string name="theme_system_sub">अपने फ़ोन की थीम के अनुसार चलेगा</string>
+    <string name="theme_saved">थीम सहेजी गई।</string>
+    <string name="theme_preview_title">पूर्वावलोकन</string>
+    <string name="theme_preview_body">कार्ड, बटन और टेक्स्ट साफ़ पठनीयता के लिए स्वतः समायोजित होते हैं।</string>
+
+    <!-- Section 4: Notifications -->
+    <string name="notif_master_title">सूचनाएँ चालू करें</string>
+    <string name="notif_master_sub">अलर्ट और मार्केटप्लेस अपडेट की अनुमति दें</string>
+    <string name="notif_permission_granted">फ़ोन की सूचना अनुमति चालू है।</string>
+    <string name="notif_permission_denied">फ़ोन की सूचना अनुमति बंद है। अलर्ट पाने के लिए चालू करें।</string>
+    <string name="notif_grant_permission">अनुमति दें</string>
+    <string name="notif_chat_title">नए चैट संदेश</string>
+    <string name="notif_chat_sub">खरीदार या विक्रेता के संदेश पर सूचना पाएँ</string>
+    <string name="notif_inquiry_title">खरीदार पूछताछ और ऑफ़र</string>
+    <string name="notif_inquiry_sub">कीमत ऑफ़र और खरीद अनुरोध के अलर्ट</string>
+    <string name="notif_product_title">उत्पाद अपडेट</string>
+    <string name="notif_product_sub">आपकी पोस्ट की गई लिस्टिंग की स्थिति बदलाव</string>
+    <string name="notif_saved_title">सहेजे गए उत्पाद अपडेट</string>
+    <string name="notif_saved_sub">सहेजे सामान की कीमत या स्थिति बदलने पर अलर्ट</string>
+    <string name="notif_account_title">महत्वपूर्ण खाता अलर्ट</string>
+    <string name="notif_account_sub">सुरक्षा अपडेट और पासवर्ड बदलाव सूचनाएँ</string>
+    <string name="notif_saved_toast">सूचना प्राथमिकताएँ सहेजी गईं।</string>
+
+    <!-- Section 5: Location Settings -->
+    <string name="loc_permission_header">फ़ोन लोकेशन अनुमति</string>
+    <string name="loc_permission_granted">लोकेशन अनुमति चालू है</string>
+    <string name="loc_permission_denied">लोकेशन अनुमति बंद है</string>
+    <string name="loc_permission_desc">आपकी अनुमति के बिना GPS का उपयोग नहीं किया जाता। नज़दीकी सामान पहले देखने के लिए इसे चालू करें।</string>
+    <string name="loc_allow_gps">अनुमति दें और GPS खोजें</string>
+    <string name="loc_disable_gps">GPS उपयोग बंद करें</string>
+    <string name="loc_find_10km">10 किमी के भीतर उत्पाद खोजें</string>
+    <string name="loc_find_10km_sub">खोज को 10 किमी तक सीमित करें और सबसे नज़दीकी पहले दिखाएँ</string>
+    <string name="loc_manual_header">मैन्युअल स्थान</string>
+    <string name="loc_state">राज्य</string>
+    <string name="loc_district">ज़िला</string>
+    <string name="loc_city_village">शहर / गाँव</string>
+    <string name="loc_default_radius">डिफ़ॉल्ट नज़दीकी दूरी</string>
+    <string name="loc_save_button">स्थान सहेजें</string>
+    <string name="loc_saved_toast">स्थान प्राथमिकताएँ सहेजी गईं।</string>
+
+    <!-- Section 6: Privacy & Security -->
+    <string name="privacy_phone_title">मोबाइल नंबर दिखाएँ</string>
+    <string name="privacy_phone_sub">खरीदारों को आपकी लिस्टिंग पर मोबाइल नंबर देखने दें</string>
+    <string name="privacy_session_header">सक्रिय लॉग इन सत्र</string>
+    <string name="privacy_session_status">सुरक्षित रूप से लॉग इन (AES-256 एन्क्रिप्टेड)</string>
+    <string name="privacy_session_expires">सत्र टोकन नवीनीकरण समय</string>
+    <string name="privacy_session_mobile">खाता</string>
+    <string name="privacy_data_protection">आपका पासवर्ड कभी फ़ोन में सेव नहीं होता। सभी अनुरोध सुरक्षित HTTPS और Supabase RLS से चलते हैं।</string>
+    <string name="privacy_manage_blocked">ब्लॉक यूज़र प्रबंधित करें</string>
+    <string name="privacy_manage_contact">संपर्क प्राथमिकताएँ</string>
+
+    <!-- Section 7: Help & Support -->
+    <string name="help_contact_header">ग्राहक सहायता</string>
+    <string name="help_not_configured">एडमिन ने अभी सहायता संपर्क जानकारी सेट नहीं की है। आप नीचे से शिकायत या तकनीकी समस्या भेज सकते हैं।</string>
+    <string name="help_email_label">सहायता ईमेल</string>
+    <string name="help_phone_label">सहायता फ़ोन</string>
+    <string name="help_hours_label">सहायता समय</string>
+    <string name="help_quick_actions">त्वरित सहायता</string>
+    <string name="help_submit_complaint">शिकायत दर्ज करें</string>
+    <string name="help_report_tech">तकनीकी समस्या बताएँ</string>
+    <string name="help_buyer_guide_title">खरीदार सुरक्षा गाइड</string>
+    <string name="help_buyer_guide_body">1. भुगतान से पहले सामान को सामने देखकर जाँचें।\n2. हमेशा सुरक्षित और सार्वजनिक स्थान पर मिलें।\n3. असली बिल, बॉक्स और वारंटी ज़रूर देखें।\n4. OTP, UPI पिन या बैंक पासवर्ड कभी किसी को न बताएँ।</string>
+    <string name="help_seller_guide_title">विक्रेता सुझाव</string>
+    <string name="help_seller_guide_body">1. अच्छी रोशनी में साफ़ फ़ोटो अपलोड करें।\n2. सामान कितना पुराना है और स्थिति सही लिखें।\n3. सही कीमत रखें और ज़रूरत हो तो मोलभाव चालू रखें।\n4. सौदा होने पर लिस्टिंग को बिक गया या निष्क्रिय करें।</string>
+    <string name="help_faq_header">अक्सर पूछे जाने वाले प्रश्न (FAQ)</string>
+    <string name="faq_q1">बेचने के लिए उत्पाद कैसे डालें?</string>
+    <string name="faq_a1">नीचे बेचें टैब दबाएँ, फ़ोटो, नाम, कीमत, श्रेणी और विवरण भरकर लिस्टिंग प्रकाशित करें।</string>
+    <string name="faq_q2">10 किमी के भीतर सामान कैसे खोजें?</string>
+    <string name="faq_a2">सेटिंग्स → स्थान सेटिंग्स में जाएँ या खोज टैब पर मेरे पास दबाएँ, अनुमति दें और 10 किमी चुनें।</string>
+    <string name="faq_q3">खरीदारों से अपना फ़ोन नंबर कैसे छिपाएँ?</string>
+    <string name="faq_a3">सेटिंग्स → संपर्क प्राथमिकताएँ खोलें और मोबाइल नंबर दिखाएँ या कॉल/व्हाट्सएप बंद करें।</string>
+    <string name="faq_q4">किसी यूज़र को संदेश भेजने से कैसे ब्लॉक करें?</string>
+    <string name="faq_a4">चैट रूम या उत्पाद विवरण खोलें और यूज़र ब्लॉक करें दबाएँ। सेटिंग्स → ब्लॉक यूज़र से कभी भी अनब्लॉक कर सकते हैं।</string>
+    <string name="faq_q5">क्या लॉग आउट करने से मेरे सहेजे सामान हट जाएंगे?</string>
+    <string name="faq_a5">नहीं। लॉग आउट केवल इस फ़ोन का सत्र साफ़ करता है। आपकी लिस्टिंग, सहेजे उत्पाद और सेटिंग्स खाते में सुरक्षित रहेंगी।</string>
+
+    <!-- Section 8: About App -->
+    <string name="about_description">BUY SELL INDIA पूरे भारत में मोबाइल, वाहन, इलेक्ट्रॉनिक्स, घरेलू सामान, फ़ैशन आदि खरीदने और बेचने का स्थानीय मार्केटप्लेस है।</string>
+    <string name="about_privacy_policy">गोपनीयता नीति (Privacy Policy)</string>
+    <string name="about_privacy_body">हम केवल आपके खाते और मार्केटप्लेस लिस्टिंग चलाने के लिए ज़रूरी जानकारी लेते हैं (नाम, मोबाइल, अनुमति होने पर स्थान, फ़ोटो, चैट और सेटिंग्स)। आपका सत्र फ़ोन में एन्क्रिप्ट होकर और सर्वर से HTTPS पर सुरक्षित रहता है। आप सेटिंग्स → खाता सेटिंग्स से कभी भी खाता संपादित या हटा सकते हैं।</string>
+    <string name="about_terms">नियम और शर्तें (Terms)</string>
+    <string name="about_terms_body">BUY SELL INDIA का उपयोग करते समय आप सही और कानूनी लिस्टिंग पोस्ट करने, अन्य यूज़रों का सम्मान करने और सुरक्षित लेनदेन करने के लिए सहमत होते हैं। यह ऐप खरीदार और विक्रेता के बीच सीधे भुगतान की प्रक्रिया नहीं करता।</string>
+    <string name="about_disclaimer">अस्वीकरण (Disclaimer)</string>
+    <string name="about_disclaimer_body">BUY SELL INDIA केवल लिस्टिंग और संवाद का माध्यम है। किसी भी सौदे को पूरा करने से पहले सामान की असलीता, काग़ज़ात और भुगतान सुरक्षा की जाँच करना यूज़र की ज़िम्मेदारी है।</string>
+    <string name="about_rate_us">हमें रेट करें</string>
+    <string name="about_share_app">ऐप शेयर करें</string>
+    <string name="about_share_text">अपने आसपास मोबाइल, बाइक, इलेक्ट्रॉनिक्स आदि खरीदने और बेचने के लिए Buy Sell India देखें: https://play.google.com/store/apps/details?id=%1$s</string>
+    <string name="about_no_store_app">इस फ़ोन पर Google Play Store नहीं खुल सका।</string>
+
+    <!-- Section 9: My Activity -->
+    <string name="activity_tab_all">सभी पोस्ट</string>
+    <string name="activity_tab_active">सक्रिय</string>
+    <string name="activity_tab_sold">बिके हुए</string>
+    <string name="activity_tab_inactive">निष्क्रिय</string>
+    <string name="activity_tab_saved">सहेजे गए</string>
+    <string name="activity_tab_recent">देखे गए</string>
+    <string name="activity_empty_generic">इस हिस्से में अभी कोई आइटम नहीं है।</string>
+
+    <!-- Section 10: Logout -->
+    <string name="logout_confirm_title">Buy Sell India से लॉग आउट करें?</string>
+    <string name="logout_confirm_body">इस फ़ोन से आपका सत्र सुरक्षित रूप से हट जाएगा। आपके सहेजे उत्पाद, लिस्टिंग, चैट और सेटिंग्स खाते में सुरक्षित रहेंगे।</string>
+    <string name="logout_confirm_button">लॉग आउट</string>
+
+    <!-- Section 11: App Version & Updates -->
+    <string name="version_installed_header">इंस्टॉल किया गया ऐप</string>
+    <string name="version_name_label">वर्ज़न नाम</string>
+    <string name="version_code_label">बिल्ड नंबर</string>
+    <string name="version_package_label">पैकेज आईडी</string>
+    <string name="version_check_button">अपडेट जाँचें</string>
+    <string name="version_checking">अपडेट सेवा जाँची जा रही है…</string>
+    <string name="version_no_service">एडमिन द्वारा अभी कोई अपडेट सेवा सेट नहीं की गई है। दिखाने के लिए कोई अपडेट उपलब्ध नहीं है।</string>
+    <string name="version_up_to_date">आप नवीनतम सेट किए गए वर्ज़न (%1$s) पर हैं।</string>
+    <string name="version_update_available">वर्ज़न %1$s उपलब्ध है।</string>
+    <string name="version_open_update">अपडेट लिंक खोलें</string>
+
+    <!-- Section 12: Search History -->
+    <string name="history_empty_title">कोई खोज इतिहास नहीं</string>
+    <string name="history_empty_subtitle">आपकी हाल की मार्केटप्लेस खोजें यहाँ दिखाई देंगी।</string>
+    <string name="history_clear_confirm_title">सारा खोज इतिहास साफ़ करें?</string>
+    <string name="history_clear_confirm_body">यह आपके खाते और फ़ोन से सभी सहेजी गई खोजें हटा देगा।</string>
+    <string name="history_cleared">खोज इतिहास साफ़ हो गया।</string>
+    <string name="history_tap_to_search">फिर से खोजने के लिए किसी खोज पर टैप करें</string>
+
+    <!-- Section 13: Blocked Users -->
+    <string name="blocked_empty_title">कोई ब्लॉक यूज़र नहीं</string>
+    <string name="blocked_empty_subtitle">चैट या लिस्टिंग से ब्लॉक किए गए यूज़र यहाँ दिखेंगे। ब्लॉक यूज़र आपको संदेश या ऑफ़र नहीं भेज सकते।</string>
+    <string name="blocked_unblock">अनब्लॉक</string>
+    <string name="blocked_unblocked_toast">यूज़र अनब्लॉक हो गया।</string>
+    <string name="blocked_blocked_toast">यूज़र ब्लॉक कर दिया गया।</string>
+    <string name="blocked_since">ब्लॉक किया गया: %1$s</string>
+
+    <!-- Section 14: Contact Preferences -->
+    <string name="contact_call_title">कॉल संपर्क की अनुमति दें</string>
+    <string name="contact_call_sub">अपनी लिस्टिंग पर कॉल बटन दिखाएँ</string>
+    <string name="contact_whatsapp_title">व्हाट्सएप संपर्क की अनुमति दें</string>
+    <string name="contact_whatsapp_sub">अपनी लिस्टिंग पर व्हाट्सएप बटन दिखाएँ</string>
+    <string name="contact_phone_title">मोबाइल नंबर दिखाएँ</string>
+    <string name="contact_phone_sub">खरीदारों को अपना मोबाइल नंबर दिखाएँ</string>
+    <string name="contact_preferred_header">पसंदीदा संपर्क माध्यम</string>
+    <string name="contact_pref_chat">ऐप के अंदर चैट</string>
+    <string name="contact_pref_chat_sub">बातचीत को ऐप के भीतर निजी रखें</string>
+    <string name="contact_pref_call">फ़ोन कॉल</string>
+    <string name="contact_pref_call_sub">नज़दीकी खरीदारों से तुरंत सौदे के लिए</string>
+    <string name="contact_pref_whatsapp">व्हाट्सएप</string>
+    <string name="contact_pref_whatsapp_sub">फ़ोटो और लोकेशन शेयर करने में आसान</string>
+    <string name="contact_save_button">संपर्क प्राथमिकताएँ सहेजें</string>
+    <string name="contact_saved_toast">संपर्क प्राथमिकताएँ सहेजी गईं।</string>
+    <string name="contact_apply_note">ये डिफ़ॉल्ट सेटिंग्स नई लिस्टिंग पर लागू होती हैं और पूरे ऐप में आपकी गोपनीयता रखती हैं।</string>
+
+    <!-- Section 15: Report a Problem -->
+    <string name="report_category_header">समस्या का प्रकार</string>
+    <string name="report_cat_bug">ऐप बग</string>
+    <string name="report_cat_login">लॉग इन समस्या</string>
+    <string name="report_cat_upload">उत्पाद अपलोड समस्या</string>
+    <string name="report_cat_chat">चैट समस्या</string>
+    <string name="report_cat_complaint">शिकायत</string>
+    <string name="report_cat_other">अन्य</string>
+    <string name="report_desc_label">समस्या का विवरण लिखें</string>
+    <string name="report_desc_hint">बताएँ क्या हुआ और समस्या कैसे आती है (कम से कम 10 अक्षर)…</string>
+    <string name="report_attach_screenshot">स्क्रीनशॉट जोड़ें (वैकल्पिक)</string>
+    <string name="report_screenshot_attached">स्क्रीनशॉट चुना गया</string>
+    <string name="report_submit_button">रिपोर्ट जमा करें</string>
+    <string name="report_submitted">रिपोर्ट सफलतापूर्वक जमा हो गई। धन्यवाद!</string>
+    <string name="report_min_chars">कृपया समस्या के बारे में कम से कम 10 अक्षर लिखें।</string>
+    <string name="report_recent_header">आपकी जमा की गई रिपोर्ट</string>
+    <string name="report_uploading">स्क्रीनशॉट अपलोड और रिपोर्ट जमा हो रही है…</string>
+    <string name="report_status_open">खुली</string>
+    <string name="report_status_in_review">जाँच में</string>
+    <string name="report_status_resolved">हल हो गई</string>
+</resources>

@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,10 +62,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.data.AppPreferencesStore
 import com.example.data.SecureSessionStore
+import com.example.data.SettingsRepository
 import com.example.data.SupabaseAuthClient
 import com.example.data.SupabaseRepository
+import com.example.model.AppLanguage
 import com.example.model.AuthSession
+import com.example.model.NearbyRadiusOption
+import com.example.model.ProblemReportCategory
+import com.example.model.SortOption
+import com.example.model.ThemeMode
+import com.example.model.UserSettings
+import com.example.ui.i18n.AppLocaleProvider
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChatRoomScreen
 import com.example.ui.screens.ChatsListScreen
@@ -72,6 +83,22 @@ import com.example.ui.screens.ProductDetailScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SellProductScreen
+import com.example.ui.screens.settings.AboutAppScreen
+import com.example.ui.screens.settings.AccountSettingsScreen
+import com.example.ui.screens.settings.AppVersionScreen
+import com.example.ui.screens.settings.AppearanceSettingsScreen
+import com.example.ui.screens.settings.BlockedUsersScreen
+import com.example.ui.screens.settings.ContactPreferencesScreen
+import com.example.ui.screens.settings.HelpSupportScreen
+import com.example.ui.screens.settings.LanguageSettingsScreen
+import com.example.ui.screens.settings.LocationSettingsScreen
+import com.example.ui.screens.settings.MyActivityScreen
+import com.example.ui.screens.settings.NotificationSettingsScreen
+import com.example.ui.screens.settings.PrivacySecurityScreen
+import com.example.ui.screens.settings.ReportProblemScreen
+import com.example.ui.screens.settings.SearchHistoryScreen
+import com.example.ui.screens.settings.SettingsMainScreen
+import com.example.ui.screens.settings.SettingsRoutes
 import com.example.ui.theme.BuySellIndiaTheme
 import com.example.viewmodel.AuthViewModel
 import com.example.viewmodel.MarketplaceViewModel
@@ -110,9 +137,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            BuySellIndiaTheme {
-                AppAuthGate()
-            }
+            AppAuthGate()
         }
     }
 }
@@ -120,32 +145,49 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppAuthGate(authViewModel: AuthViewModel = viewModel()) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
+    val darkTheme = when (authState.appSettings.themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
 
-    when {
-        authState.isInitializing -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
+    AppLocaleProvider(language = authState.appSettings.language) {
+        BuySellIndiaTheme(darkTheme = darkTheme) {
+            when {
+                authState.isInitializing -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
 
-        authState.session == null -> {
-            AuthScreen(
-                uiState = authState,
-                onSignIn = authViewModel::signIn,
-                onSignUp = authViewModel::signUp,
-                onClearError = authViewModel::clearError,
-            )
-        }
+                authState.session == null -> {
+                    AuthScreen(
+                        uiState = authState,
+                        onSignIn = authViewModel::signIn,
+                        onSignUp = authViewModel::signUp,
+                        onClearError = authViewModel::clearError,
+                        selectedLanguage = authState.appSettings.language,
+                        onLanguageSelected = authViewModel::setLanguage,
+                    )
+                }
 
-        else -> {
-            val activeSession = authState.session!!
-            key(activeSession.userId) {
-                AuthenticatedMarketplaceApp(
-                    session = activeSession,
-                    authClient = authViewModel.authClient,
-                    sessionStore = authViewModel.sessionStore,
-                    onSignOut = authViewModel::signOut,
-                )
+                else -> {
+                    val activeSession = authState.session!!
+                    key(activeSession.userId) {
+                        AuthenticatedMarketplaceApp(
+                            session = activeSession,
+                            initialSettings = authState.appSettings,
+                            authClient = authViewModel.authClient,
+                            sessionStore = authViewModel.sessionStore,
+                            preferencesStore = authViewModel.preferencesStore,
+                            onSignOut = authViewModel::signOut,
+                            onSessionUpdated = authViewModel::updateSessionLocally,
+                            onAccountDeleted = authViewModel::clearSessionAfterAccountDeletion,
+                            onGlobalLanguageChanged = authViewModel::setLanguage,
+                            onGlobalThemeChanged = authViewModel::setThemeMode,
+                        )
+                    }
+                }
             }
         }
     }
@@ -154,18 +196,31 @@ fun AppAuthGate(authViewModel: AuthViewModel = viewModel()) {
 @Composable
 private fun AuthenticatedMarketplaceApp(
     session: AuthSession,
+    initialSettings: UserSettings,
     authClient: SupabaseAuthClient,
     sessionStore: SecureSessionStore,
+    preferencesStore: AppPreferencesStore,
     onSignOut: () -> Unit,
+    onSessionUpdated: (AuthSession) -> Unit,
+    onAccountDeleted: () -> Unit,
+    onGlobalLanguageChanged: (AppLanguage) -> Unit,
+    onGlobalThemeChanged: (ThemeMode) -> Unit,
 ) {
     val context = LocalContext.current
     val viewModel: MarketplaceViewModel = viewModel(
         key = session.userId,
         factory = viewModelFactory {
             initializer {
+                val repo = SupabaseRepository(authClient, sessionStore, session)
                 MarketplaceViewModel(
-                    repository = SupabaseRepository(authClient, sessionStore, session),
+                    repository = repo,
+                    settingsRepository = SettingsRepository(repo),
+                    preferencesStore = preferencesStore,
+                    authClient = authClient,
                     initialSession = session,
+                    initialSettings = initialSettings,
+                    onSessionUpdated = onSessionUpdated,
+                    onAccountDeleted = onAccountDeleted,
                 )
             }
         },
@@ -177,6 +232,7 @@ private fun AuthenticatedMarketplaceApp(
     val currentRoute = backStackEntry?.destination?.route
     val snackbarHostState = remember { SnackbarHostState() }
     var profileInitialTab by remember { mutableIntStateOf(0) }
+    var initialReportCategory by remember { mutableStateOf(ProblemReportCategory.APP_BUG) }
 
     val showTopLevelNav = currentRoute in TopLevelTabs.map { it.route }
 
@@ -322,7 +378,7 @@ private fun AuthenticatedMarketplaceApp(
                             onSortSelect = viewModel::selectSortOption,
                             onCitySelected = viewModel::selectCity,
                             onRequestNearbyLocation = { viewModel.updateUserLocation(context, enableNearbySort = true) },
-                            onNearbyDenied = { viewModel.showMessage("Location permission denied. Use the City filter instead.") },
+                            onNearbyDenied = { viewModel.showMessage(context.getString(R.string.loc_permission_denied)) },
                             onRadiusSelect = viewModel::selectNearbyRadius,
                             onResetFilters = viewModel::resetSearchFilters,
                             onProductClick = { productId ->
@@ -340,9 +396,12 @@ private fun AuthenticatedMarketplaceApp(
                             isFetchingLocation = uiState.isFetchingLocation,
                             isSubmitting = uiState.isSubmitting,
                             isUploadingPhoto = uiState.isUploadingPhoto,
+                            defaultAllowCalls = uiState.settings.allowCalls,
+                            defaultAllowWhatsapp = uiState.settings.allowWhatsapp,
+                            defaultShowPhone = uiState.settings.showPhoneNumber,
                             onRequestLocation = { viewModel.updateUserLocation(context, enableNearbySort = false) },
-                            onLocationDenied = { viewModel.showMessage("Location permission denied. Listing will use City & Locality.") },
-                            onPublish = { uri, title, price, category, condition, city, locality, loc, brand, warranty, desc, phone, allowCalls, neg, feat ->
+                            onLocationDenied = { viewModel.showMessage(context.getString(R.string.loc_permission_denied)) },
+                            onPublish = { uri, title, price, category, condition, city, locality, loc, brand, warranty, desc, phone, allowCalls, allowWhatsapp, showPhone, neg, feat ->
                                 viewModel.publishListing(
                                     context = context,
                                     selectedImageUri = uri,
@@ -358,6 +417,8 @@ private fun AuthenticatedMarketplaceApp(
                                     description = desc,
                                     sellerPhone = phone,
                                     allowCalls = allowCalls,
+                                    allowWhatsapp = allowWhatsapp,
+                                    showPhone = showPhone,
                                     negotiable = neg,
                                     featured = feat,
                                     onCreated = { createdId ->
@@ -371,6 +432,7 @@ private fun AuthenticatedMarketplaceApp(
                     composable(Routes.CHATS) {
                         ChatsListScreen(
                             conversations = uiState.conversations,
+                            blockedUserIds = uiState.blockedUserIds,
                             onConversationClick = { convId ->
                                 viewModel.openConversationById(convId)
                                 navController.navigate(Routes.chatRoom(convId))
@@ -384,16 +446,25 @@ private fun AuthenticatedMarketplaceApp(
                             uiState = uiState,
                             initialTab = profileInitialTab,
                             onSignOutClick = onSignOut,
-                            onUpdateProfile = viewModel::updateProfile,
+                            onUpdateProfile = { name, phone, city, onDone ->
+                                viewModel.updateProfile(
+                                    displayName = name,
+                                    phone = phone,
+                                    city = city,
+                                    onDone = onDone,
+                                )
+                            },
                             onCitySelected = viewModel::selectCity,
                             onProductClick = { productId ->
                                 navController.navigate(Routes.productDetail(productId))
                             },
                             onToggleWishlist = viewModel::toggleWishlist,
                             onToggleSold = viewModel::toggleListingSold,
+                            onSetListingStatus = viewModel::setListingStatus,
                             onDeleteListing = viewModel::deleteListing,
                             onRespondOffer = viewModel::respondToOffer,
                             onSellClick = { navigateToTopLevel(Routes.SELL) },
+                            onOpenSettings = { navController.navigate(SettingsRoutes.MAIN) },
                         )
                     }
 
@@ -402,6 +473,9 @@ private fun AuthenticatedMarketplaceApp(
                         arguments = listOf(navArgument("productId") { type = NavType.StringType }),
                     ) { entry ->
                         val productId = entry.arguments?.getString("productId").orEmpty()
+                        LaunchedEffect(productId) {
+                            viewModel.recordProductViewed(productId)
+                        }
                         val product = uiState.products.find { it.id == productId }
                             ?: uiState.myListings.find { it.id == productId }
                         if (product != null) {
@@ -412,11 +486,14 @@ private fun AuthenticatedMarketplaceApp(
                                     uiState.products.filter { it.id != product.id }.take(4)
                                 }
                             }
+                            val blockedToast = stringResource(R.string.blocked_blocked_toast)
+                            val unblockedToast = stringResource(R.string.blocked_unblocked_toast)
                             ProductDetailScreen(
                                 product = product,
                                 isWishlisted = uiState.wishlistIds.contains(product.id),
                                 similarProducts = similar,
                                 wishlistIds = uiState.wishlistIds,
+                                isSellerBlocked = uiState.isUserBlocked(product.seller.id),
                                 onBack = { navController.popBackStack() },
                                 onToggleWishlist = viewModel::toggleWishlist,
                                 onProductClick = { id ->
@@ -431,6 +508,16 @@ private fun AuthenticatedMarketplaceApp(
                                 onSubmitOffer = { amount, note, type ->
                                     viewModel.submitOffer(product, amount, note, type)
                                 },
+                                onBlockSeller = { seller ->
+                                    viewModel.blockUser(seller.id, seller.name, blockedToast)
+                                },
+                                onUnblockSeller = { seller ->
+                                    viewModel.unblockUser(seller.id, unblockedToast)
+                                },
+                                onReportClick = {
+                                    initialReportCategory = ProblemReportCategory.COMPLAINT
+                                    navController.navigate(SettingsRoutes.REPORT_PROBLEM)
+                                },
                             )
                         }
                     }
@@ -442,15 +529,235 @@ private fun AuthenticatedMarketplaceApp(
                         val convId = entry.arguments?.getString("conversationId").orEmpty()
                         val conv = uiState.conversations.find { it.id == convId }
                             ?: uiState.activeConversation?.takeIf { it.id == convId }
+                        val blockedToast = stringResource(R.string.blocked_blocked_toast)
+                        val unblockedToast = stringResource(R.string.blocked_unblocked_toast)
                         ChatRoomScreen(
                             conversationId = convId,
                             conversation = conv,
                             messages = uiState.activeMessages,
                             isSending = uiState.isSendingMessage,
+                            isBlocked = conv != null && uiState.isUserBlocked(conv.counterpartId),
                             onBack = { navController.popBackStack() },
                             onRefreshMessages = { viewModel.loadMessages(convId) },
                             onSendMessage = { text -> viewModel.sendChatMessage(convId, text) },
                             onActionMessage = viewModel::showMessage,
+                            onBlockUser = {
+                                if (conv != null) {
+                                    viewModel.blockUser(conv.counterpartId, conv.counterpartName, blockedToast)
+                                }
+                            },
+                            onUnblockUser = {
+                                if (conv != null) {
+                                    viewModel.unblockUser(conv.counterpartId, unblockedToast)
+                                }
+                            },
+                        )
+                    }
+
+                    // ==================== 15-SECTION SETTINGS ROUTES ====================
+
+                    composable(SettingsRoutes.MAIN) {
+                        SettingsMainScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onNavigate = { route -> navController.navigate(route) },
+                            onConfirmLogout = onSignOut,
+                        )
+                    }
+
+                    composable(SettingsRoutes.ACCOUNT) {
+                        val photoUpdated = stringResource(R.string.account_photo_updated)
+                        val pwdUpdated = stringResource(R.string.account_password_updated)
+                        AccountSettingsScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onUploadAvatar = { uri ->
+                                viewModel.uploadProfilePhoto(context, uri, photoUpdated)
+                            },
+                            onSaveProfile = { name, phone, city ->
+                                viewModel.updateProfile(displayName = name, phone = phone, city = city)
+                            },
+                            onChangePassword = { currentPwd, newPwd, onSuccess ->
+                                viewModel.changePassword(currentPwd, newPwd, pwdUpdated, onSuccess)
+                            },
+                            onDeleteAccount = viewModel::deleteAccountPermanently,
+                        )
+                    }
+
+                    composable(SettingsRoutes.LANGUAGE) {
+                        val savedToast = stringResource(R.string.lang_saved)
+                        LanguageSettingsScreen(
+                            selectedLanguage = uiState.settings.language,
+                            onBack = { navController.popBackStack() },
+                            onSelectLanguage = { lang ->
+                                viewModel.setLanguage(lang, savedToast)
+                                onGlobalLanguageChanged(lang)
+                            },
+                        )
+                    }
+
+                    composable(SettingsRoutes.APPEARANCE) {
+                        val savedToast = stringResource(R.string.theme_saved)
+                        AppearanceSettingsScreen(
+                            selectedTheme = uiState.settings.themeMode,
+                            onBack = { navController.popBackStack() },
+                            onSelectTheme = { mode ->
+                                viewModel.setThemeMode(mode, savedToast)
+                                onGlobalThemeChanged(mode)
+                            },
+                        )
+                    }
+
+                    composable(SettingsRoutes.NOTIFICATIONS) {
+                        NotificationSettingsScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onUpdateSettings = viewModel::updateNotificationSettings,
+                            onShowMessage = viewModel::showMessage,
+                        )
+                    }
+
+                    composable(SettingsRoutes.LOCATION) {
+                        val savedToast = stringResource(R.string.loc_saved_toast)
+                        LocationSettingsScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onAllowAndDetectGps = { apply10Km ->
+                                viewModel.updateUserLocation(context, enableNearbySort = true, apply10Km = apply10Km)
+                            },
+                            onDisableGps = viewModel::disableGpsUsage,
+                            onSaveLocation = { stateName, district, cityVillage, radiusKm ->
+                                viewModel.saveLocationSettings(stateName, district, cityVillage, radiusKm) {
+                                    viewModel.showMessage(savedToast)
+                                }
+                            },
+                            onFind10KmNow = {
+                                viewModel.selectNearbyRadius(NearbyRadiusOption.KM_10)
+                                viewModel.selectSortOption(SortOption.NEAREST)
+                                navigateToTopLevel(Routes.SEARCH)
+                            },
+                        )
+                    }
+
+                    composable(SettingsRoutes.PRIVACY) {
+                        val pwdUpdated = stringResource(R.string.account_password_updated)
+                        PrivacySecurityScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onTogglePhoneVisibility = { show ->
+                                viewModel.updateNotificationSettings { it.copy(showPhoneNumber = show) }
+                            },
+                            onChangePassword = { currentPwd, newPwd, onSuccess ->
+                                viewModel.changePassword(currentPwd, newPwd, pwdUpdated, onSuccess)
+                            },
+                            onOpenBlockedUsers = { navController.navigate(SettingsRoutes.BLOCKED_USERS) },
+                            onOpenContactPrefs = { navController.navigate(SettingsRoutes.CONTACT_PREFS) },
+                            onConfirmLogout = onSignOut,
+                        )
+                    }
+
+                    composable(SettingsRoutes.HELP) {
+                        HelpSupportScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onOpenReportProblem = { cat ->
+                                initialReportCategory = cat
+                                navController.navigate(SettingsRoutes.REPORT_PROBLEM)
+                            },
+                        )
+                    }
+
+                    composable(SettingsRoutes.ABOUT) {
+                        AboutAppScreen(
+                            onBack = { navController.popBackStack() },
+                            onShowMessage = viewModel::showMessage,
+                        )
+                    }
+
+                    composable(SettingsRoutes.ACTIVITY) {
+                        MyActivityScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onProductClick = { productId ->
+                                navController.navigate(Routes.productDetail(productId))
+                            },
+                            onSetListingStatus = viewModel::setListingStatus,
+                            onDeleteListing = viewModel::deleteListing,
+                            onToggleWishlist = viewModel::toggleWishlist,
+                        )
+                    }
+
+                    composable(SettingsRoutes.VERSION) {
+                        AppVersionScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onCheckUpdates = viewModel::checkForAppUpdates,
+                        )
+                    }
+
+                    composable(SettingsRoutes.SEARCH_HISTORY) {
+                        val clearedMsg = stringResource(R.string.history_cleared)
+                        SearchHistoryScreen(
+                            recentSearches = uiState.recentSearches,
+                            onBack = { navController.popBackStack() },
+                            onSearchQueryTap = { query ->
+                                viewModel.submitSearchQuery(query)
+                                navigateToTopLevel(Routes.SEARCH)
+                            },
+                            onDeleteItem = viewModel::deleteSearchHistoryItem,
+                            onClearAll = {
+                                viewModel.clearAllSearchHistory {
+                                    viewModel.showMessage(clearedMsg)
+                                }
+                            },
+                        )
+                    }
+
+                    composable(SettingsRoutes.BLOCKED_USERS) {
+                        val unblockedMsg = stringResource(R.string.blocked_unblocked_toast)
+                        BlockedUsersScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onUnblock = { userId ->
+                                viewModel.unblockUser(userId, unblockedMsg)
+                            },
+                        )
+                    }
+
+                    composable(SettingsRoutes.CONTACT_PREFS) {
+                        val savedMsg = stringResource(R.string.contact_saved_toast)
+                        ContactPreferencesScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onSave = { allowCalls, allowWhatsapp, showPhone, preferred ->
+                                viewModel.saveContactPreferences(
+                                    allowCalls = allowCalls,
+                                    allowWhatsapp = allowWhatsapp,
+                                    showPhoneNumber = showPhone,
+                                    preferredContact = preferred,
+                                    toast = savedMsg,
+                                )
+                            },
+                        )
+                    }
+
+                    composable(SettingsRoutes.REPORT_PROBLEM) {
+                        val submittedMsg = stringResource(R.string.report_submitted)
+                        ReportProblemScreen(
+                            uiState = uiState,
+                            initialCategory = initialReportCategory,
+                            onBack = { navController.popBackStack() },
+                            onLoadReports = viewModel::loadProblemReports,
+                            onSubmit = { category, description, screenshotUri, onDone ->
+                                viewModel.submitProblemReport(
+                                    context = context,
+                                    category = category,
+                                    description = description,
+                                    screenshotUri = screenshotUri,
+                                    successMessage = submittedMsg,
+                                    onSubmitted = onDone,
+                                )
+                            },
                         )
                     }
                 }

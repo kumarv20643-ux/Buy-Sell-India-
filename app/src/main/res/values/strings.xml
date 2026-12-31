@@ -26,6 +26,60 @@
     <string name="cd_remove_photo">Remove selected photo</string>
     <string name="cd_send_message">Send message</string>
     <string name="cd_refresh">Refresh</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_more_options">More options</string>
+    <string name="cd_delete_item">Delete item</string>
+    <string name="cd_user_avatar">Profile photo</string>
+
+    <string name="common_cancel">Cancel</string>
+    <string name="common_confirm">Confirm</string>
+    <string name="common_save">Save</string>
+    <string name="common_done">Done</string>
+    <string name="common_close">Close</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_edit">Edit</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_loading">Loading…</string>
+    <string name="common_submit">Submit</string>
+    <string name="common_yes">Yes</string>
+    <string name="common_no">No</string>
+    <string name="common_clear">Clear</string>
+    <string name="common_clear_all">Clear All</string>
+    <string name="common_enabled">Enabled</string>
+    <string name="common_disabled">Disabled</string>
+    <string name="common_not_available">Not available</string>
+    <string name="common_not_set">Not set</string>
+
+    <!-- Categories, Conditions, Sort, Status -->
+    <string name="cat_all">All</string>
+    <string name="cat_mobiles">Mobiles</string>
+    <string name="cat_vehicles">Vehicles</string>
+    <string name="cat_electronics">Electronics</string>
+    <string name="cat_home">Home &amp; Living</string>
+    <string name="cat_fashion">Fashion</string>
+    <string name="cat_appliances">Appliances</string>
+    <string name="cat_books">Books &amp; Sports</string>
+
+    <string name="cond_brand_new">Brand New</string>
+    <string name="cond_like_new">Like New</string>
+    <string name="cond_gently_used">Gently Used</string>
+    <string name="cond_refurbished">Refurbished</string>
+
+    <string name="radius_all">All distance</string>
+    <string name="radius_5">5 km</string>
+    <string name="radius_10">10 km</string>
+    <string name="radius_25">25 km</string>
+    <string name="radius_100">100 km</string>
+
+    <string name="status_active">Active</string>
+    <string name="status_sold">Sold</string>
+    <string name="status_inactive">Inactive</string>
+
+    <string name="offer_type_offer">Offer</string>
+    <string name="offer_type_buy_request">Buy Request</string>
+    <string name="offer_status_pending">Pending</string>
+    <string name="offer_status_accepted">Accepted</string>
+    <string name="offer_status_declined">Declined</string>
 
     <!-- Home -->
     <string name="home_search_hint">Search mobiles, bikes, laptops…</string>
@@ -40,8 +94,12 @@
     <string name="badge_featured">FEATURED</string>
     <string name="badge_negotiable">Negotiable</string>
     <string name="badge_sold">SOLD</string>
+    <string name="badge_inactive">INACTIVE</string>
+    <string name="badge_verified">Verified</string>
     <string name="select_city_title">Choose Your City</string>
     <string name="all_india">All India</string>
+    <string name="home_empty_title">No listings found</string>
+    <string name="home_empty_subtitle">Try switching city or tap Sell to publish your product.</string>
 
     <!-- Search & Nearby -->
     <string name="search_title">Search Marketplace</string>
@@ -52,6 +110,7 @@
     <string name="search_reset_filters">Reset filters</string>
     <string name="search_near_me">Near Me</string>
     <string name="search_location_on">GPS On</string>
+    <string name="search_results_count">%1$d results</string>
     <string name="sort_newest">Newest first</string>
     <string name="sort_nearest">Nearest first</string>
     <string name="sort_price_low">Price: Low to High</string>
@@ -74,6 +133,17 @@
     <string name="details_buy_title">Confirm Interest</string>
     <string name="details_buy_confirm">Send Buy Request</string>
     <string name="details_safety_tip">Meet in a public place and verify the item before payment.</string>
+    <string name="details_spec_category">Category</string>
+    <string name="details_spec_condition">Condition</string>
+    <string name="details_spec_brand">Brand</string>
+    <string name="details_spec_warranty">Warranty</string>
+    <string name="details_spec_location">Location</string>
+    <string name="details_block_seller">Block User</string>
+    <string name="details_unblock_seller">Unblock User</string>
+    <string name="details_seller_blocked_note">You have blocked this user. Unblock to chat or send offers.</string>
+    <string name="details_phone_hidden">Seller chose to keep their phone number private.</string>
+    <string name="details_report_listing">Report a Problem</string>
+    <string name="details_owner_listing_badge">Your Listing</string>
 
     <!-- Sell -->
     <string name="sell_title">Sell a Product</string>
@@ -92,18 +162,27 @@
     <string name="sell_field_city">City</string>
     <string name="sell_field_locality">Locality / Area</string>
     <string name="sell_field_locality_hint">e.g. Indiranagar</string>
+    <string name="sell_field_warranty">Warranty / Bill Info</string>
+    <string name="sell_field_warranty_hint">e.g. 6 months brand warranty left</string>
     <string name="sell_field_description">Description</string>
     <string name="sell_field_description_hint">Share age, condition, included accessories, or bill details…</string>
     <string name="sell_field_featured">Highlight as Featured listing</string>
-    <string name="sell_allow_calls">Show mobile number for Call &amp; WhatsApp</string>
+    <string name="sell_allow_calls">Allow Call contact</string>
+    <string name="sell_allow_whatsapp">Allow WhatsApp contact</string>
+    <string name="sell_show_phone">Show mobile number on listing</string>
     <string name="sell_use_location">Tag GPS location for Nearby Search</string>
     <string name="sell_submit">Publish Listing</string>
+    <string name="sell_uploading_photo">Uploading photo…</string>
 
     <!-- Chat -->
     <string name="chat_title">Messages</string>
     <string name="chat_empty_title">No conversations yet</string>
     <string name="chat_empty_subtitle">Open any product and tap Chat to message the seller directly.</string>
     <string name="chat_input_hint">Write a message…</string>
+    <string name="chat_blocked_banner">Messaging is disabled because this user is blocked.</string>
+    <string name="chat_block_confirm_title">Block %1$s?</string>
+    <string name="chat_block_confirm_body">They will no longer be able to message you or send offers on your listings.</string>
+    <string name="chat_user_blocked_badge">Blocked</string>
 
     <!-- Auth -->
     <string name="auth_login">Log In</string>
@@ -133,7 +212,284 @@
     <string name="profile_empty_saved">No saved items yet. Tap the heart on any listing to save it here.</string>
     <string name="profile_empty_offers">No offers yet. Open a product and send an offer to the seller.</string>
     <string name="profile_mark_sold">Mark Sold</string>
+    <string name="profile_mark_inactive">Set Inactive</string>
     <string name="profile_relist">Relist</string>
     <string name="profile_delete">Delete</string>
     <string name="profile_sign_out">Sign Out</string>
+    <string name="profile_open_settings">Settings</string>
+    <string name="profile_settings_subtitle">Account, language, theme, privacy, activity &amp; support</string>
+    <string name="profile_accept">Accept</string>
+    <string name="profile_decline">Decline</string>
+    <string name="profile_edit_title">Edit Profile</string>
+    <string name="profile_edit_saved">Profile updated successfully.</string>
+    <string name="profile_delete_confirm_title">Delete listing?</string>
+    <string name="profile_delete_confirm_body">This will permanently remove your listing from the marketplace.</string>
+
+    <!-- ==================== SETTINGS HUB ==================== -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Manage your account, preferences &amp; privacy</string>
+
+    <string name="settings_cat_account">Account &amp; Activity</string>
+    <string name="settings_cat_preferences">App Preferences</string>
+    <string name="settings_cat_location_contact">Location &amp; Contact</string>
+    <string name="settings_cat_privacy_safety">Privacy &amp; Safety</string>
+    <string name="settings_cat_support_info">Help &amp; About</string>
+    <string name="settings_cat_session">Session</string>
+
+    <!-- 15 Section Titles & Subtitles -->
+    <string name="settings_account_title">Account Settings</string>
+    <string name="settings_account_sub">Profile, mobile, photo, password &amp; delete account</string>
+
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_sub">English / हिंदी</string>
+
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_sub">Light, Dark or System default</string>
+
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_sub">Chats, inquiries, listings &amp; account alerts</string>
+
+    <string name="settings_location_title">Location Settings</string>
+    <string name="settings_location_sub">State, district, village, GPS &amp; 10 km nearby search</string>
+
+    <string name="settings_privacy_title">Privacy &amp; Security</string>
+    <string name="settings_privacy_sub">Phone visibility, password &amp; active session</string>
+
+    <string name="settings_help_title">Help &amp; Support</string>
+    <string name="settings_help_sub">FAQs, buyer/seller guides &amp; customer support</string>
+
+    <string name="settings_about_title">About App</string>
+    <string name="settings_about_sub">Buy Sell India info, policies, rate &amp; share</string>
+
+    <string name="settings_activity_title">My Activity</string>
+    <string name="settings_activity_sub">Posted, active, sold, inactive, saved &amp; viewed</string>
+
+    <string name="settings_logout_title">Log Out</string>
+    <string name="settings_logout_sub">Sign out securely without deleting your data</string>
+
+    <string name="settings_version_title">App Version &amp; Updates</string>
+    <string name="settings_version_sub">Version %1$s (Build %2$d)</string>
+
+    <string name="settings_search_history_title">Search History</string>
+    <string name="settings_search_history_sub">View or clear your recent searches</string>
+
+    <string name="settings_blocked_users_title">Blocked Users</string>
+    <string name="settings_blocked_users_sub">Manage users blocked from messaging you</string>
+
+    <string name="settings_contact_prefs_title">Contact Preferences</string>
+    <string name="settings_contact_prefs_sub">Call, WhatsApp &amp; phone number visibility</string>
+
+    <string name="settings_report_problem_title">Report a Problem</string>
+    <string name="settings_report_problem_sub">Report bugs, login, upload or chat issues</string>
+
+    <!-- Section 1: Account Settings -->
+    <string name="account_photo_change">Change Photo</string>
+    <string name="account_photo_uploading">Uploading photo…</string>
+    <string name="account_photo_updated">Profile photo updated.</string>
+    <string name="account_info_header">Account Information</string>
+    <string name="account_registered_mobile">Registered Mobile</string>
+    <string name="account_joined_date">Member Since</string>
+    <string name="account_user_id">Account ID</string>
+    <string name="account_edit_profile_header">Edit Profile Information</string>
+    <string name="account_save_profile">Save Profile Changes</string>
+    <string name="account_security_header">Security &amp; Account Control</string>
+    <string name="account_change_password">Change Password</string>
+    <string name="account_change_password_sub">Update your password securely</string>
+    <string name="account_current_password">Current Password</string>
+    <string name="account_new_password">New Password (min 8 chars)</string>
+    <string name="account_confirm_new_password">Confirm New Password</string>
+    <string name="account_password_updated">Password changed successfully.</string>
+    <string name="account_password_mismatch">New passwords do not match.</string>
+    <string name="account_password_too_short">Password must be at least 8 characters.</string>
+    <string name="account_password_required">Enter your current password to verify.</string>
+    <string name="account_delete_title">Delete Account Permanently</string>
+    <string name="account_delete_sub">Permanently remove your profile, listings, saved items and messages</string>
+    <string name="account_delete_confirm_title">Delete your account?</string>
+    <string name="account_delete_confirm_body">This action cannot be undone. All your listings, saved products, settings and chats will be permanently deleted.</string>
+    <string name="account_delete_type_hint">Type DELETE to confirm</string>
+    <string name="account_delete_button">Delete Forever</string>
+
+    <!-- Section 2: Language Settings -->
+    <string name="lang_english">English</string>
+    <string name="lang_english_sub">Display menus, buttons and settings in English</string>
+    <string name="lang_hindi">हिंदी (Hindi)</string>
+    <string name="lang_hindi_sub">मेनू, बटन और सेटिंग्स हिंदी में दिखाएँ</string>
+    <string name="lang_note">Language applies immediately across the app. Seller product titles and descriptions remain unchanged.</string>
+    <string name="lang_saved">Language updated.</string>
+
+    <!-- Section 3: Appearance Settings -->
+    <string name="theme_light">Light Mode</string>
+    <string name="theme_light_sub">Bright, clean surfaces for daytime clarity</string>
+    <string name="theme_dark">Dark Mode</string>
+    <string name="theme_dark_sub">Low-glare dark surfaces comfortable at night</string>
+    <string name="theme_system">System Default</string>
+    <string name="theme_system_sub">Match your Android device appearance</string>
+    <string name="theme_saved">Appearance saved.</string>
+    <string name="theme_preview_title">Preview</string>
+    <string name="theme_preview_body">Cards, buttons and text automatically adjust for crisp contrast.</string>
+
+    <!-- Section 4: Notifications -->
+    <string name="notif_master_title">Enable Notifications</string>
+    <string name="notif_master_sub">Allow alerts and marketplace updates</string>
+    <string name="notif_permission_granted">Device notification permission is granted.</string>
+    <string name="notif_permission_denied">Device notification permission is off. Enable it to receive alerts.</string>
+    <string name="notif_grant_permission">Allow Permission</string>
+    <string name="notif_chat_title">New Chat Messages</string>
+    <string name="notif_chat_sub">Get notified when a buyer or seller sends a message</string>
+    <string name="notif_inquiry_title">Buyer Inquiries &amp; Offers</string>
+    <string name="notif_inquiry_sub">Alerts for price offers and buy requests</string>
+    <string name="notif_product_title">Product Updates</string>
+    <string name="notif_product_sub">Status changes for your posted listings</string>
+    <string name="notif_saved_title">Saved Product Updates</string>
+    <string name="notif_saved_sub">Updates when saved items change price or status</string>
+    <string name="notif_account_title">Important Account Alerts</string>
+    <string name="notif_account_sub">Security updates and password changes</string>
+    <string name="notif_saved_toast">Notification preferences saved.</string>
+
+    <!-- Section 5: Location Settings -->
+    <string name="loc_permission_header">Device Location Access</string>
+    <string name="loc_permission_granted">Location permission is Allowed</string>
+    <string name="loc_permission_denied">Location permission is Off</string>
+    <string name="loc_permission_desc">We never access GPS without your permission. Turn it on to sort products nearest first.</string>
+    <string name="loc_allow_gps">Allow &amp; Detect GPS</string>
+    <string name="loc_disable_gps">Turn Off GPS Usage</string>
+    <string name="loc_find_10km">Find Products Within 10 KM</string>
+    <string name="loc_find_10km_sub">Filter search results to 10 km and sort nearest first</string>
+    <string name="loc_manual_header">Manual Location</string>
+    <string name="loc_state">State</string>
+    <string name="loc_district">District</string>
+    <string name="loc_city_village">City / Village</string>
+    <string name="loc_default_radius">Default Nearby Radius</string>
+    <string name="loc_save_button">Save Location</string>
+    <string name="loc_saved_toast">Location preferences saved.</string>
+
+    <!-- Section 6: Privacy & Security -->
+    <string name="privacy_phone_title">Show Mobile Number</string>
+    <string name="privacy_phone_sub">Allow buyers to see your mobile number on listings</string>
+    <string name="privacy_session_header">Active Login Session</string>
+    <string name="privacy_session_status">Signed in securely (AES-256 encrypted)</string>
+    <string name="privacy_session_expires">Session token refreshes until</string>
+    <string name="privacy_session_mobile">Account</string>
+    <string name="privacy_data_protection">Your password is never stored on this device. All marketplace requests use encrypted HTTPS and Supabase Row Level Security.</string>
+    <string name="privacy_manage_blocked">Manage Blocked Users</string>
+    <string name="privacy_manage_contact">Contact Preferences</string>
+
+    <!-- Section 7: Help & Support -->
+    <string name="help_contact_header">Customer Support</string>
+    <string name="help_not_configured">Support contact details have not been configured by the administrator yet. You can still submit a complaint or technical report below.</string>
+    <string name="help_email_label">Support Email</string>
+    <string name="help_phone_label">Support Phone</string>
+    <string name="help_hours_label">Support Hours</string>
+    <string name="help_quick_actions">Quick Actions</string>
+    <string name="help_submit_complaint">Submit a Complaint</string>
+    <string name="help_report_tech">Report a Technical Problem</string>
+    <string name="help_buyer_guide_title">Buyer Safety Guide</string>
+    <string name="help_buyer_guide_body">1. Always inspect the product in person before paying.\n2. Meet in a safe, well-lit public place.\n3. Verify original bill, box and warranty details.\n4. Never share OTPs, UPI PINs or bank passwords.</string>
+    <string name="help_seller_guide_title">Seller Tips</string>
+    <string name="help_seller_guide_body">1. Upload clear photos in good daylight.\n2. Mention exact age, condition and accessories.\n3. Set a fair price and mark negotiable if flexible.\n4. Mark listings Sold or Inactive once completed.</string>
+    <string name="help_faq_header">Frequently Asked Questions</string>
+    <string name="faq_q1">How do I post a product for sale?</string>
+    <string name="faq_a1">Tap the Sell tab, add a photo, title, price, category and description, then tap Publish Listing.</string>
+    <string name="faq_q2">How do I search products within 10 km?</string>
+    <string name="faq_a2">Go to Settings → Location Settings or tap Near Me on the Search tab, allow location permission and select 10 km.</string>
+    <string name="faq_q3">How do I hide my phone number from buyers?</string>
+    <string name="faq_a3">Open Settings → Contact Preferences and turn off Show Mobile Number or Call/WhatsApp options.</string>
+    <string name="faq_q4">How do I block a user from messaging me?</string>
+    <string name="faq_a4">Open the user\'s chat room or product details and tap Block User. You can unblock them anytime in Settings → Blocked Users.</string>
+    <string name="faq_q5">Will logging out delete my saved items or listings?</string>
+    <string name="faq_a5">No. Logging out only clears your device session securely. Your listings, saved products and settings remain safely stored in your account.</string>
+
+    <!-- Section 8: About App -->
+    <string name="about_description">BUY SELL INDIA is a local marketplace connecting buyers and sellers across India for mobiles, vehicles, electronics, home essentials, fashion and more.</string>
+    <string name="about_privacy_policy">Privacy Policy</string>
+    <string name="about_privacy_body">We collect only the information needed to operate your account and marketplace listings (name, mobile number, city/location when permitted, product photos, chats and preferences). Sessions are stored encrypted on your device and synced over HTTPS. You can edit or permanently delete your account anytime in Settings → Account Settings.</string>
+    <string name="about_terms">Terms &amp; Conditions</string>
+    <string name="about_terms_body">By using BUY SELL INDIA you agree to post accurate, lawful listings, respect other users, avoid prohibited items and complete transactions responsibly. The platform does not process direct payments between buyers and sellers.</string>
+    <string name="about_disclaimer">Disclaimer</string>
+    <string name="about_disclaimer_body">BUY SELL INDIA provides a listing and communication platform only. Users are responsible for verifying item authenticity, condition, ownership documents and payment safety before completing any deal.</string>
+    <string name="about_rate_us">Rate Us</string>
+    <string name="about_share_app">Share App</string>
+    <string name="about_share_text">Check out Buy Sell India to buy and sell mobiles, bikes, electronics &amp; more nearby: https://play.google.com/store/apps/details?id=%1$s</string>
+    <string name="about_no_store_app">Google Play Store app could not be opened on this device.</string>
+
+    <!-- Section 9: My Activity -->
+    <string name="activity_tab_all">All Posted</string>
+    <string name="activity_tab_active">Active</string>
+    <string name="activity_tab_sold">Sold</string>
+    <string name="activity_tab_inactive">Inactive</string>
+    <string name="activity_tab_saved">Saved</string>
+    <string name="activity_tab_recent">Viewed</string>
+    <string name="activity_empty_generic">No items in this section yet.</string>
+
+    <!-- Section 10: Logout -->
+    <string name="logout_confirm_title">Log out of Buy Sell India?</string>
+    <string name="logout_confirm_body">Your session will be cleared securely from this device. Your saved products, listings, chats and settings will stay safe in your account.</string>
+    <string name="logout_confirm_button">Log Out</string>
+
+    <!-- Section 11: App Version & Updates -->
+    <string name="version_installed_header">Installed Application</string>
+    <string name="version_name_label">Version Name</string>
+    <string name="version_code_label">Build Number</string>
+    <string name="version_package_label">Package ID</string>
+    <string name="version_check_button">Check for Updates</string>
+    <string name="version_checking">Checking update service…</string>
+    <string name="version_no_service">No update service is configured yet by the administrator. No update is available to show.</string>
+    <string name="version_up_to_date">You are on the latest configured version (%1$s).</string>
+    <string name="version_update_available">Version %1$s is available.</string>
+    <string name="version_open_update">Open Update Link</string>
+
+    <!-- Section 12: Search History -->
+    <string name="history_empty_title">No search history</string>
+    <string name="history_empty_subtitle">Your recent marketplace searches will appear here.</string>
+    <string name="history_clear_confirm_title">Clear all search history?</string>
+    <string name="history_clear_confirm_body">This will remove all saved search queries from your account and device.</string>
+    <string name="history_cleared">Search history cleared.</string>
+    <string name="history_tap_to_search">Tap a query to search again</string>
+
+    <!-- Section 13: Blocked Users -->
+    <string name="blocked_empty_title">No blocked users</string>
+    <string name="blocked_empty_subtitle">Users you block from chat or listings will appear here. Blocked users cannot send you messages or offers.</string>
+    <string name="blocked_unblock">Unblock</string>
+    <string name="blocked_unblocked_toast">User unblocked.</string>
+    <string name="blocked_blocked_toast">User blocked.</string>
+    <string name="blocked_since">Blocked %1$s</string>
+
+    <!-- Section 14: Contact Preferences -->
+    <string name="contact_call_title">Allow Call Contact</string>
+    <string name="contact_call_sub">Show the Call button on your listings</string>
+    <string name="contact_whatsapp_title">Allow WhatsApp Contact</string>
+    <string name="contact_whatsapp_sub">Show the WhatsApp button on your listings</string>
+    <string name="contact_phone_title">Show Mobile Number</string>
+    <string name="contact_phone_sub">Display your phone number to buyers</string>
+    <string name="contact_preferred_header">Preferred Communication Method</string>
+    <string name="contact_pref_chat">In-App Chat</string>
+    <string name="contact_pref_chat_sub">Keep conversations private inside the app</string>
+    <string name="contact_pref_call">Phone Call</string>
+    <string name="contact_pref_call_sub">Best for quick deals with nearby buyers</string>
+    <string name="contact_pref_whatsapp">WhatsApp</string>
+    <string name="contact_pref_whatsapp_sub">Easy photo sharing and location pins</string>
+    <string name="contact_save_button">Save Contact Preferences</string>
+    <string name="contact_saved_toast">Contact preferences saved.</string>
+    <string name="contact_apply_note">These defaults apply to new listings and respect your privacy across the app.</string>
+
+    <!-- Section 15: Report a Problem -->
+    <string name="report_category_header">Issue Type</string>
+    <string name="report_cat_bug">Application Bug</string>
+    <string name="report_cat_login">Login Problem</string>
+    <string name="report_cat_upload">Product Upload Problem</string>
+    <string name="report_cat_chat">Chat Problem</string>
+    <string name="report_cat_complaint">Complaint</string>
+    <string name="report_cat_other">Other</string>
+    <string name="report_desc_label">Describe the issue</string>
+    <string name="report_desc_hint">Tell us what happened and steps to reproduce (min 10 characters)…</string>
+    <string name="report_attach_screenshot">Attach Screenshot (Optional)</string>
+    <string name="report_screenshot_attached">Screenshot selected</string>
+    <string name="report_submit_button">Submit Report</string>
+    <string name="report_submitted">Report submitted successfully. Thank you!</string>
+    <string name="report_min_chars">Please enter at least 10 characters describing the issue.</string>
+    <string name="report_recent_header">Your Submitted Reports</string>
+    <string name="report_uploading">Uploading screenshot &amp; submitting…</string>
+    <string name="report_status_open">Open</string>
+    <string name="report_status_in_review">In Review</string>
+    <string name="report_status_resolved">Resolved</string>
 </resources>

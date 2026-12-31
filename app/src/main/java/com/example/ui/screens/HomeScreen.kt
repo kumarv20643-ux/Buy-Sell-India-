@@ -328,12 +328,11 @@ fun HomeScreen(
 
         // Latest Products Header
         item {
-            val subtitle = buildString {
-                if (uiState.selectedHomeCategory != MarketplaceCategory.ALL) {
-                    append(uiState.selectedHomeCategory.label)
-                    append(" • ")
-                }
-                append("${uiState.latestProducts.size} listings")
+            val countText = stringResource(R.string.search_results_count, uiState.latestProducts.size)
+            val subtitle = if (uiState.selectedHomeCategory != MarketplaceCategory.ALL) {
+                "${stringResource(uiState.selectedHomeCategory.labelRes)} • $countText"
+            } else {
+                countText
             }
             Row(
                 modifier = Modifier
@@ -404,20 +403,12 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = if (uiState.products.isEmpty()) {
-                                "No live listings yet"
-                            } else {
-                                stringResource(R.string.search_empty_title)
-                            },
+                            text = stringResource(R.string.home_empty_title),
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (uiState.products.isEmpty()) {
-                                "Be the first seller in Buy Sell India — post a product in under a minute."
-                            } else {
-                                "No listings match this city & category yet."
-                            },
+                            text = stringResource(R.string.home_empty_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -427,8 +418,11 @@ fun HomeScreen(
                                 Text(stringResource(R.string.home_hero_sell_cta))
                             }
                         } else {
-                            OutlinedButton(onClick = { onCategorySelected(MarketplaceCategory.ALL) }) {
-                                Text("Show all categories")
+                            OutlinedButton(
+                                onClick = { onCategorySelected(MarketplaceCategory.ALL) },
+                                modifier = Modifier.height(48.dp),
+                            ) {
+                                Text(stringResource(R.string.cat_all))
                             }
                         }
                     }
@@ -611,15 +605,16 @@ private fun CategoryTile(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
+                val categoryLabel = stringResource(category.labelRes)
                 Icon(
                     imageVector = category.icon,
-                    contentDescription = category.label,
+                    contentDescription = categoryLabel,
                     tint = if (isSelected) Color.White else category.tintColor,
                     modifier = Modifier.size(21.dp),
                 )
             }
             Text(
-                text = category.label,
+                text = stringResource(category.labelRes),
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 ),

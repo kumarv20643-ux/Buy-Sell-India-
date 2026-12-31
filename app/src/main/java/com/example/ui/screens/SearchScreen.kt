@@ -267,7 +267,7 @@ fun SearchScreen(
                         onClick = { onCategorySelect(category) },
                         label = {
                             Text(
-                                text = category.label,
+                                text = stringResource(category.labelRes),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         },
@@ -297,7 +297,7 @@ fun SearchScreen(
                         FilterChip(
                             selected = uiState.nearbyRadius == radius,
                             onClick = { onRadiusSelect(radius) },
-                            label = { Text(radius.label, style = MaterialTheme.typography.labelMedium) },
+                            label = { Text(stringResource(radius.labelRes), style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("search_radius_${radius.name.lowercase()}"),
@@ -372,7 +372,7 @@ fun SearchScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "${results.size} results found",
+                                text = stringResource(R.string.search_results_count, results.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
@@ -400,7 +400,7 @@ fun SearchScreen(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = uiState.sortOption.label,
+                                        text = stringResource(uiState.sortOption.labelRes),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
@@ -413,7 +413,7 @@ fun SearchScreen(
                             ) {
                                 SortOption.entries.forEach { option ->
                                     DropdownMenuItem(
-                                        text = { Text(option.label) },
+                                        text = { Text(stringResource(option.labelRes)) },
                                         onClick = {
                                             onSortSelect(option)
                                             showSortMenu = false
@@ -432,7 +432,7 @@ fun SearchScreen(
                                 onClick = { onConditionSelect(condition) },
                                 label = {
                                     Text(
-                                        text = condition.label,
+                                        text = stringResource(condition.labelRes),
                                         style = MaterialTheme.typography.labelMedium,
                                     )
                                 },

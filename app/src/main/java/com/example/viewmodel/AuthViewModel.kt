@@ -3,10 +3,14 @@ package com.example.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AppPreferencesStore
 import com.example.data.SecureSessionStore
 import com.example.data.SupabaseAuthClient
 import com.example.data.SupabaseConfig
+import com.example.model.AppLanguage
 import com.example.model.AuthSession
+import com.example.model.ThemeMode
+import com.example.model.UserSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,16 +23,24 @@ data class AuthUiState(
     val session: AuthSession? = null,
     val errorMessage: String? = null,
     val isSupabaseConfigured: Boolean = SupabaseConfig.isConfigured,
+    val appSettings: UserSettings = UserSettings(),
 )
 
 class AuthViewModel(application: Application) : AndroidViewModel(application) {
     val authClient = SupabaseAuthClient()
     val sessionStore = SecureSessionStore(application.applicationContext)
+    val preferencesStore = AppPreferencesStore(application.applicationContext)
 
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 
     init {
+        // Observe persisted language/theme/preferences immediately so even AuthScreen obeys them
+        viewModelScope.launch {
+            preferencesStore.settingsFlow.collect { loaded ->
+                _uiState.update { it.copy(appSettings = loaded) }
+            }
+        }
         viewModelScope.launch {
             val saved = sessionStore.load()
             if (saved != null && SupabaseConfig.isConfigured) {
@@ -57,6 +69,29 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+        }
+    }
+
+    fun setLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            val updated = _uiState.value.appSettings.copy(language = language)
+            _uiState.update { it.copy(appSettings = updated) }
+            preferencesStore.saveSettings(updated)
+        }
+    }
+
+    fun setThemeMode(themeMode: ThemeMode) {
+        viewModelScope.launch {
+            val updated = _uiState.value.appSettings.copy(themeMode = themeMode)
+            _uiState.update { it.copy(appSettings = updated) }
+            preferencesStore.saveSettings(updated)
+        }
+    }
+
+    fun updateSessionLocally(updated: AuthSession) {
+        viewModelScope.launch {
+            sessionStore.save(updated)
+            _uiState.update { it.copy(session = updated) }
         }
     }
 
@@ -105,6 +140,16 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             authClient.signOut(currentToken)
             sessionStore.clear()
+            // Note: preferencesStore is intentionally preserved across logout/login!
+            _uiState.update { it.copy(session = null, errorMessage = null) }
+        }
+    }
+
+    fun clearSessionAfterAccountDeletion() {
+        viewModelScope.launch {
+            sessionStore.clear()
+            preferencesStore.saveSearchHistory(emptyList())
+            preferencesStore.saveRecentlyViewedIds(emptyList())
             _uiState.update { it.copy(session = null, errorMessage = null) }
         }
     }

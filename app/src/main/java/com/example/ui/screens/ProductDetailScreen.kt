@@ -31,16 +31,20 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -70,13 +75,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.OfferType
 import com.example.model.Product
+import com.example.model.Seller
 import com.example.model.formatDistanceKm
 import com.example.model.formatInr
 import com.example.ui.components.FeaturedProductCard
 import com.example.ui.components.ProductVisual
+import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.FeaturedAmber
 import com.example.ui.theme.FeaturedAmberBg
 import com.example.ui.theme.VerifiedEmerald
@@ -95,13 +103,21 @@ fun ProductDetailScreen(
     onChatClick: (Product) -> Unit,
     onActionMessage: (String) -> Unit,
     onSubmitOffer: (Long, String, OfferType) -> Unit,
+    isSellerBlocked: Boolean = false,
+    onBlockSeller: (Seller) -> Unit = {},
+    onUnblockSeller: (Seller) -> Unit = {},
+    onReportClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var showOfferSheet by remember { mutableStateOf(false) }
     var showBuySheet by remember { mutableStateOf(false) }
+    var showBlockDialog by remember { mutableStateOf(false) }
 
-    val canCallOrWhatsApp = product.seller.allowCalls && !product.seller.phone.isNullOrBlank()
+    val hasPhone = !product.seller.phone.isNullOrBlank()
+    val canCall = !isSellerBlocked && product.seller.allowCalls && hasPhone
+    val canWhatsApp = !isSellerBlocked && product.seller.allowWhatsapp && hasPhone
+    val showPhoneNumber = product.seller.showPhone && hasPhone
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -130,8 +146,13 @@ fun ProductDetailScreen(
                                 .height(50.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
+                                val badgeText = when {
+                                    product.isSold -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_sold)}"
+                                    product.isInactive -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_inactive)}"
+                                    else -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_active)}"
+                                }
                                 Text(
-                                    text = if (product.isSold) "Your listing • Marked Sold" else "This is your active listing",
+                                    text = badgeText,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -140,6 +161,7 @@ fun ProductDetailScreen(
                     } else {
                         OutlinedButton(
                             onClick = { onChatClick(product) },
+                            enabled = !isSellerBlocked,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
@@ -153,7 +175,7 @@ fun ProductDetailScreen(
                         }
                         OutlinedButton(
                             onClick = { showOfferSheet = true },
-                            enabled = !product.isSold,
+                            enabled = !product.isSold && !product.isInactive && !isSellerBlocked,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
@@ -167,7 +189,7 @@ fun ProductDetailScreen(
                         }
                         Button(
                             onClick = { showBuySheet = true },
-                            enabled = !product.isSold,
+                            enabled = !product.isSold && !product.isInactive && !isSellerBlocked,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             modifier = Modifier
@@ -178,7 +200,13 @@ fun ProductDetailScreen(
                             Icon(Icons.Outlined.ShoppingBag, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = stringResource(if (product.isSold) R.string.badge_sold else R.string.details_contact_seller),
+                                text = stringResource(
+                                    when {
+                                        product.isSold -> R.string.badge_sold
+                                        product.isInactive -> R.string.badge_inactive
+                                        else -> R.string.details_contact_seller
+                                    },
+                                ),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         }
@@ -221,7 +249,7 @@ fun ProductDetailScreen(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.94f)),
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
@@ -237,7 +265,7 @@ fun ProductDetailScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.94f)),
+                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.cd_share), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
@@ -251,7 +279,7 @@ fun ProductDetailScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White.copy(alpha = 0.94f)),
+                                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
@@ -316,7 +344,7 @@ fun ProductDetailScreen(
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                                Text(product.condition.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                Text(stringResource(product.condition.labelRes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                             }
                             if (product.isNegotiable) {
                                 Surface(shape = RoundedCornerShape(8.dp), color = VerifiedEmeraldBg) {
@@ -324,7 +352,7 @@ fun ProductDetailScreen(
                                 }
                             }
                             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                                Text(product.category.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                Text(stringResource(product.category.labelRes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                             }
                         }
 
@@ -353,7 +381,35 @@ fun ProductDetailScreen(
                 }
             }
 
-            // Direct Contact Actions Card (Call, WhatsApp, Chat)
+            // Blocked Banner
+            if (!product.isOwnerListing && isSellerBlocked) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Outlined.Block, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = stringResource(R.string.details_seller_blocked_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Direct Contact Actions Card (Call, WhatsApp)
             if (!product.isOwnerListing) {
                 item {
                     Surface(
@@ -364,46 +420,55 @@ fun ProductDetailScreen(
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    ContactActions.openDialer(context, product.seller.phone)
-                                        .onFailure { onActionMessage(it.localizedMessage ?: "Call unavailable.") }
-                                },
-                                enabled = canCallOrWhatsApp,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("detail_call_button"),
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(Icons.Outlined.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(stringResource(R.string.details_call))
-                            }
+                                OutlinedButton(
+                                    onClick = {
+                                        ContactActions.openDialer(context, product.seller.phone)
+                                            .onFailure { onActionMessage(it.localizedMessage ?: "Call unavailable.") }
+                                    },
+                                    enabled = canCall,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("detail_call_button"),
+                                ) {
+                                    Icon(Icons.Outlined.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(stringResource(R.string.details_call))
+                                }
 
-                            Button(
-                                onClick = {
-                                    ContactActions.openWhatsApp(context, product.seller.phone, product.title, product.priceInr)
-                                        .onFailure { onActionMessage(it.localizedMessage ?: "WhatsApp unavailable.") }
-                                },
-                                enabled = canCallOrWhatsApp,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = VerifiedEmerald,
-                                    contentColor = Color.White,
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1.2f)
-                                    .height(48.dp)
-                                    .testTag("detail_whatsapp_button"),
-                            ) {
-                                Icon(Icons.Outlined.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(stringResource(R.string.details_whatsapp))
+                                Button(
+                                    onClick = {
+                                        ContactActions.openWhatsApp(context, product.seller.phone, product.title, product.priceInr)
+                                            .onFailure { onActionMessage(it.localizedMessage ?: "WhatsApp unavailable.") }
+                                    },
+                                    enabled = canWhatsApp,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = VerifiedEmerald,
+                                        contentColor = Color.White,
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .weight(1.2f)
+                                        .height(48.dp)
+                                        .testTag("detail_whatsapp_button"),
+                                ) {
+                                    Icon(Icons.Outlined.Sms, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(stringResource(R.string.details_whatsapp))
+                                }
+                            }
+                            if (!showPhoneNumber && !isSellerBlocked) {
+                                Text(
+                                    text = stringResource(R.string.details_phone_hidden),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -422,13 +487,13 @@ fun ProductDetailScreen(
                 ) {
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.details_specs_title), style = MaterialTheme.typography.titleMedium)
-                        SpecRow(label = "Brand", value = product.brand)
+                        SpecRow(label = stringResource(R.string.details_spec_brand), value = product.brand)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SpecRow(label = "Condition", value = product.condition.label)
+                        SpecRow(label = stringResource(R.string.details_spec_condition), value = stringResource(product.condition.labelRes))
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SpecRow(label = "Warranty", value = product.warrantyInfo)
+                        SpecRow(label = stringResource(R.string.details_spec_warranty), value = product.warrantyInfo)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        SpecRow(label = "Category", value = product.category.label)
+                        SpecRow(label = stringResource(R.string.details_spec_category), value = stringResource(product.category.labelRes))
                     }
                 }
             }
@@ -470,14 +535,26 @@ fun ProductDetailScreen(
                     Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(stringResource(R.string.details_seller_title), style = MaterialTheme.typography.titleMedium)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(initials, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                            if (!seller.avatarUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = seller.avatarUrl,
+                                    contentDescription = seller.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(initials, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                                }
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -487,8 +564,13 @@ fun ProductDetailScreen(
                                         Icon(Icons.Outlined.Verified, contentDescription = stringResource(R.string.cd_verified_seller), tint = VerifiedEmerald, modifier = Modifier.size(18.dp))
                                     }
                                 }
+                                val sellerMeta = if (showPhoneNumber && !seller.phone.isNullOrBlank()) {
+                                    "${seller.city} • +91 ${seller.phone}"
+                                } else {
+                                    seller.city
+                                }
                                 Text(
-                                    text = if (canCallOrWhatsApp) "Seller in ${seller.city} • Phone available" else "Seller in ${seller.city} • Chat enabled",
+                                    text = sellerMeta,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -508,6 +590,52 @@ fun ProductDetailScreen(
                                 Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(stringResource(R.string.details_safety_tip), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+
+                        if (!product.isOwnerListing) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (isSellerBlocked) onUnblockSeller(seller) else showBlockDialog = true
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("detail_block_seller_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Block,
+                                        contentDescription = null,
+                                        tint = if (isSellerBlocked) MaterialTheme.colorScheme.primary else AlertCrimson,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(if (isSellerBlocked) R.string.details_unblock_seller else R.string.details_block_seller),
+                                        color = if (isSellerBlocked) MaterialTheme.colorScheme.primary else AlertCrimson,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onReportClick,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("detail_report_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.details_report_listing),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
                             }
                         }
                     }
@@ -562,6 +690,30 @@ fun ProductDetailScreen(
             onSubmit = { amount, note ->
                 onSubmitOffer(amount, note, OfferType.BUY_REQUEST)
                 showBuySheet = false
+            },
+        )
+    }
+
+    if (showBlockDialog) {
+        AlertDialog(
+            onDismissRequest = { showBlockDialog = false },
+            title = { Text(stringResource(R.string.chat_block_confirm_title, product.seller.name)) },
+            text = { Text(stringResource(R.string.chat_block_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBlockDialog = false
+                        onBlockSeller(product.seller)
+                    },
+                    modifier = Modifier.testTag("confirm_block_seller_button"),
+                ) {
+                    Text(stringResource(R.string.details_block_seller), color = AlertCrimson)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
             },
         )
     }

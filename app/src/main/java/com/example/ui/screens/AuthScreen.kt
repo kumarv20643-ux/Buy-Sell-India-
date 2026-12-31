@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.SupabaseAuthClient
+import com.example.model.AppLanguage
 import com.example.model.IndianCities
 import com.example.ui.components.CityPickerSheet
 import com.example.ui.theme.DeepNavy
@@ -78,6 +80,8 @@ fun AuthScreen(
     onSignIn: (mobile: String, password: String) -> Unit,
     onSignUp: (fullName: String, mobile: String, password: String, city: String) -> Unit,
     onClearError: () -> Unit,
+    selectedLanguage: AppLanguage = AppLanguage.ENGLISH,
+    onLanguageSelected: (AppLanguage) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var modeTab by remember { mutableIntStateOf(0) } // 0 = Login, 1 = Signup
@@ -111,6 +115,42 @@ fun AuthScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        // Pre-login Language Toggle (EN / हिंदी)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color.White.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val active = lang == selectedLanguage
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) Color.White else Color.Transparent)
+                                .testTag("auth_lang_${lang.code}")
+                                .clickable { onLanguageSelected(lang) }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (lang == AppLanguage.ENGLISH) "EN" else "हिंदी",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) RoyalBlue else Color.White,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Brand Wordmark
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

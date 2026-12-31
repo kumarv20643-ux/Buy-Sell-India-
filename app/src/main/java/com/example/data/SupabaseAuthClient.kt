@@ -199,6 +199,89 @@ class SupabaseAuthClient {
         }
     }
 
+    suspend fun changePassword(
+        currentSession: AuthSession,
+        currentPassword: String,
+        newPassword: String,
+    ): Result<AuthSession> = withContext(Dispatchers.IO) {
+        try {
+            if (!SupabaseConfig.isConfigured) {
+                return@withContext Result.failure(IllegalStateException(SupabaseConfig.configurationErrorMessage()))
+            }
+            if (currentPassword.isBlank()) {
+                return@withContext Result.failure(IllegalArgumentException("Enter your current password."))
+            }
+            if (newPassword.length < 8) {
+                return@withContext Result.failure(IllegalArgumentException("New password must be at least 8 characters long."))
+            }
+            // Re-verify current password before allowing password update
+            val normalizedPhone = validateIndianMobile(currentSession.phone)
+                ?: return@withContext Result.failure(IllegalStateException("Registered mobile number is invalid."))
+            val verifyRes = signInInternal(normalizedPhone, currentPassword)
+            if (verifyRes.isFailure) {
+                return@withContext Result.failure(IllegalStateException("Current password is incorrect."))
+            }
+            val verifiedSession = verifyRes.getOrThrow()
+
+            val payload = JSONObject().apply {
+                put("password", newPassword)
+            }
+            val request = Request.Builder()
+                .url("${SupabaseConfig.url}/auth/v1/user")
+                .addHeader("apikey", SupabaseConfig.anonKey)
+                .addHeader("Authorization", "Bearer ${verifiedSession.accessToken}")
+                .addHeader("Content-Type", "application/json")
+                .put(payload.toString().toRequestBody(jsonMedia))
+                .build()
+
+            SupabaseHttpClient.client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(
+                        IllegalStateException(SupabaseHttpClient.parseErrorMessage(response, raw, "Could not update password")),
+                    )
+                }
+                Result.success(verifiedSession)
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Network error while changing password."))
+        }
+    }
+
+    suspend fun deleteAccount(accessToken: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            if (!SupabaseConfig.isConfigured) {
+                return@withContext Result.failure(IllegalStateException(SupabaseConfig.configurationErrorMessage()))
+            }
+            if (accessToken.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("You must be signed in to delete your account."))
+            }
+            val request = Request.Builder()
+                .url("${SupabaseConfig.url}/rest/v1/rpc/delete_my_account")
+                .addHeader("apikey", SupabaseConfig.anonKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+
+            SupabaseHttpClient.client.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val msg = SupabaseHttpClient.parseErrorMessage(response, raw, "Could not delete account")
+                    val friendly = if (response.code == 404 || msg.contains("delete_my_account", ignoreCase = true)) {
+                        "Run the updated supabase/schema.sql in Supabase SQL Editor to enable permanent account deletion."
+                    } else {
+                        msg
+                    }
+                    return@withContext Result.failure(IllegalStateException(friendly))
+                }
+                Result.success(Unit)
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(e.localizedMessage ?: "Network error while deleting account."))
+        }
+    }
+
     suspend fun signOut(accessToken: String): Unit = withContext(Dispatchers.IO) {
         if (!SupabaseConfig.isConfigured || accessToken.isBlank()) return@withContext
         try {
@@ -230,6 +313,9 @@ class SupabaseAuthClient {
         val displayName = metadata?.optString("full_name")?.takeIf { it.isNotBlank() } ?: fallbackName
         val phone = metadata?.optString("phone")?.takeIf { it.isNotBlank() } ?: fallbackPhone
         val city = metadata?.optString("city")?.takeIf { it.isNotBlank() } ?: fallbackCity
+        val email = user?.optString("email").orEmpty()
+        val createdAt = user?.optString("created_at").orEmpty()
+        val avatarUrl = metadata?.optString("avatar_url")?.takeIf { it.isNotBlank() && it != "null" }
         return AuthSession(
             accessToken = accessToken,
             refreshToken = refreshToken,
@@ -238,6 +324,9 @@ class SupabaseAuthClient {
             phone = phone,
             city = city,
             expiresAtEpochSec = expiresAt,
+            email = email,
+            createdAt = createdAt,
+            avatarUrl = avatarUrl,
         )
     }
 

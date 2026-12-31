@@ -30,8 +30,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +67,7 @@ import com.example.R
 import com.example.model.ChatMessage
 import com.example.model.Conversation
 import com.example.model.formatInr
+import com.example.ui.theme.AlertCrimson
 import com.example.util.ContactActions
 import kotlinx.coroutines.delay
 
@@ -71,6 +76,7 @@ fun ChatsListScreen(
     conversations: List<Conversation>,
     onConversationClick: (String) -> Unit,
     onRefresh: () -> Unit,
+    blockedUserIds: Set<String> = emptySet(),
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -140,6 +146,7 @@ fun ChatsListScreen(
                 items(conversations, key = { it.id }) { conv ->
                     ConversationRow(
                         conversation = conv,
+                        isBlocked = blockedUserIds.contains(conv.counterpartId),
                         onClick = { onConversationClick(conv.id) },
                     )
                 }
@@ -151,6 +158,7 @@ fun ChatsListScreen(
 @Composable
 private fun ConversationRow(
     conversation: Conversation,
+    isBlocked: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -197,14 +205,34 @@ private fun ConversationRow(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = conversation.counterpartName,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                    Row(
                         modifier = Modifier.weight(1f),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = conversation.counterpartName,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (isBlocked) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.chat_user_blocked_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = conversation.lastMessageAtLabel,
                         style = MaterialTheme.typography.bodySmall,
@@ -240,10 +268,14 @@ fun ChatRoomScreen(
     onRefreshMessages: () -> Unit,
     onSendMessage: (String) -> Unit,
     onActionMessage: (String) -> Unit,
+    isBlocked: Boolean = false,
+    onBlockUser: () -> Unit = {},
+    onUnblockUser: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var draft by remember { mutableStateOf("") }
+    var showBlockDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     // Live polling while chat screen is visible
@@ -300,7 +332,7 @@ fun ChatRoomScreen(
                         }
                     }
                     val sellerPhone = conversation?.sellerPhone
-                    if (!sellerPhone.isNullOrBlank()) {
+                    if (!sellerPhone.isNullOrBlank() && !isBlocked) {
                         IconButton(
                             onClick = {
                                 ContactActions.openDialer(context, sellerPhone)
@@ -308,7 +340,21 @@ fun ChatRoomScreen(
                             },
                             modifier = Modifier.testTag("chat_call_button"),
                         ) {
-                            Icon(Icons.Outlined.Call, contentDescription = "Call seller", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Outlined.Call, contentDescription = stringResource(R.string.details_call), tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    if (conversation != null && conversation.counterpartId.isNotBlank()) {
+                        IconButton(
+                            onClick = {
+                                if (isBlocked) onUnblockUser() else showBlockDialog = true
+                            },
+                            modifier = Modifier.testTag("chat_block_toggle_button"),
+                        ) {
+                            Icon(
+                                imageVector = if (isBlocked) Icons.Outlined.CheckCircle else Icons.Outlined.Block,
+                                contentDescription = stringResource(if (isBlocked) R.string.details_unblock_seller else R.string.details_block_seller),
+                                tint = if (isBlocked) MaterialTheme.colorScheme.primary else AlertCrimson,
+                            )
                         }
                     }
                 }
@@ -319,47 +365,67 @@ fun ChatRoomScreen(
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it.take(1000) },
-                        placeholder = { Text(stringResource(R.string.chat_input_hint)) },
-                        maxLines = 3,
-                        shape = RoundedCornerShape(22.dp),
+                if (isBlocked) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("chat_message_input"),
-                    )
-                    IconButton(
-                        onClick = {
-                            val text = draft.trim()
-                            if (text.isNotEmpty() && !isSending) {
-                                onSendMessage(text)
-                                draft = ""
-                            }
-                        },
-                        enabled = draft.isNotBlank() && !isSending,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .testTag("chat_send_button"),
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (isSending) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Send,
-                                contentDescription = stringResource(R.string.cd_send_message),
-                                tint = Color.White,
-                            )
+                        Icon(Icons.Outlined.Block, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = stringResource(R.string.chat_blocked_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = draft,
+                            onValueChange = { draft = it.take(1000) },
+                            placeholder = { Text(stringResource(R.string.chat_input_hint)) },
+                            maxLines = 3,
+                            shape = RoundedCornerShape(22.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("chat_message_input"),
+                        )
+                        IconButton(
+                            onClick = {
+                                val text = draft.trim()
+                                if (text.isNotEmpty() && !isSending) {
+                                    onSendMessage(text)
+                                    draft = ""
+                                }
+                            },
+                            enabled = draft.isNotBlank() && !isSending,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .testTag("chat_send_button"),
+                        ) {
+                            if (isSending) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.Send,
+                                    contentDescription = stringResource(R.string.cd_send_message),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
                         }
                     }
                 }
@@ -383,9 +449,10 @@ fun ChatRoomScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Say hi to start negotiating safely!",
+                            text = stringResource(R.string.chat_empty_subtitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -395,6 +462,30 @@ fun ChatRoomScreen(
                 }
             }
         }
+    }
+
+    if (showBlockDialog && conversation != null) {
+        AlertDialog(
+            onDismissRequest = { showBlockDialog = false },
+            title = { Text(stringResource(R.string.chat_block_confirm_title, conversation.counterpartName)) },
+            text = { Text(stringResource(R.string.chat_block_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBlockDialog = false
+                        onBlockUser()
+                    },
+                    modifier = Modifier.testTag("chat_confirm_block_button"),
+                ) {
+                    Text(stringResource(R.string.details_block_seller), color = AlertCrimson)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBlockDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -419,13 +510,13 @@ private fun ChatBubble(message: ChatMessage) {
                 Text(
                     text = message.body,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (message.isMine) Color.White else MaterialTheme.colorScheme.onSurface,
+                    color = if (message.isMine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = message.timeLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (message.isMine) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (message.isMine) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.End),
                 )
             }

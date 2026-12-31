@@ -44,6 +44,16 @@ class SupabaseRepository(
     val currentUserId: String
         get() = session.userId
 
+    val currentSession: AuthSession
+        get() = session
+
+    suspend fun updateSession(updated: AuthSession) {
+        session = updated
+        sessionStore.save(updated)
+    }
+
+    internal suspend fun getValidAccessToken(): String = validToken()
+
     private suspend fun validToken(): String {
         if (session.isExpiredOrNearExpiry) {
             val refreshed = authClient.refreshSession(session)
@@ -90,6 +100,9 @@ class SupabaseRepository(
                             name = session.displayName,
                             phone = session.phone,
                             city = session.city,
+                            email = session.email,
+                            createdAt = session.createdAt,
+                            avatarUrl = session.avatarUrl,
                             isVerified = true,
                         ),
                     )
@@ -101,7 +114,12 @@ class SupabaseRepository(
                         name = obj.optString("display_name", session.displayName),
                         phone = obj.optString("phone", session.phone),
                         city = obj.optString("city", session.city),
-                        avatarUrl = obj.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" },
+                        state = obj.optString("state", ""),
+                        district = obj.optString("district", ""),
+                        village = obj.optString("village", ""),
+                        email = session.email,
+                        createdAt = obj.optString("created_at").ifBlank { session.createdAt },
+                        avatarUrl = obj.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" } ?: session.avatarUrl,
                         isVerified = true,
                     ),
                 )
@@ -111,7 +129,15 @@ class SupabaseRepository(
         }
     }
 
-    suspend fun updateProfile(displayName: String, phone: String, city: String): Result<Unit> =
+    suspend fun updateProfile(
+        displayName: String,
+        phone: String,
+        city: String,
+        state: String = "",
+        district: String = "",
+        village: String = "",
+        avatarUrl: String? = null,
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
                 val safeName = displayName.trim()
@@ -127,6 +153,10 @@ class SupabaseRepository(
                     put("display_name", safeName)
                     put("phone", safePhone)
                     put("city", safeCity)
+                    if (state.isNotBlank()) put("state", state.trim().take(60))
+                    if (district.isNotBlank()) put("district", district.trim().take(60))
+                    if (village.isNotBlank()) put("village", village.trim().take(80))
+                    if (!avatarUrl.isNullOrBlank() && avatarUrl.startsWith("https://")) put("avatar_url", avatarUrl)
                 }
                 val url = "${SupabaseConfig.url}/rest/v1/profiles"
                 val request = baseHeaders(
@@ -142,7 +172,12 @@ class SupabaseRepository(
                             IllegalStateException(SupabaseHttpClient.parseErrorMessage(res, raw, "Could not update profile")),
                         )
                     }
-                    session = session.copy(displayName = safeName, phone = safePhone, city = safeCity)
+                    session = session.copy(
+                        displayName = safeName,
+                        phone = safePhone,
+                        city = safeCity,
+                        avatarUrl = avatarUrl ?: session.avatarUrl,
+                    )
                     sessionStore.save(session)
                     Result.success(Unit)
                 }
@@ -219,6 +254,9 @@ class SupabaseRepository(
         sellerCity: String,
         sellerPhone: String?,
         allowCalls: Boolean,
+        allowWhatsapp: Boolean = true,
+        showPhone: Boolean = true,
+        sellerAvatarUrl: String? = null,
         title: String,
         brand: String,
         category: MarketplaceCategory,
@@ -241,7 +279,8 @@ class SupabaseRepository(
             require(priceInr in 1..100_000_000L) { "Enter a valid price in ₹." }
             require(trimmedDesc.length in 10..2000) { "Description must be 10-2000 characters." }
 
-            val sanitizedPhone = if (allowCalls && !sellerPhone.isNullOrBlank()) {
+            val needsPhone = allowCalls || allowWhatsapp || showPhone
+            val sanitizedPhone = if (needsPhone && !sellerPhone.isNullOrBlank()) {
                 SupabaseAuthClient.validateIndianMobile(sellerPhone)
             } else {
                 null
@@ -253,6 +292,11 @@ class SupabaseRepository(
                 put("seller_city", sellerCity.trim().ifBlank { city }.take(40))
                 if (sanitizedPhone != null) put("seller_phone", sanitizedPhone) else put("seller_phone", JSONObject.NULL)
                 put("allow_calls", allowCalls && sanitizedPhone != null)
+                put("allow_whatsapp", allowWhatsapp && sanitizedPhone != null)
+                put("show_phone", showPhone && sanitizedPhone != null)
+                if (!sellerAvatarUrl.isNullOrBlank() && sellerAvatarUrl.startsWith("https://")) {
+                    put("seller_avatar_url", sellerAvatarUrl)
+                }
                 put("title", trimmedTitle)
                 put("brand", brand.trim().take(60))
                 put("category", category.name)
@@ -296,29 +340,36 @@ class SupabaseRepository(
         }
     }
 
-    suspend fun updateListingStatus(listingId: String, sold: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val token = validToken()
-            val url = "${SupabaseConfig.url}/rest/v1/products?id=eq.${enc(listingId)}&seller_id=eq.${enc(session.userId)}"
-            val payload = JSONObject().put("status", if (sold) "SOLD" else "ACTIVE")
-            val request = baseHeaders(
-                Request.Builder().url(url).patch(payload.toString().toRequestBody(jsonMedia)),
-                token,
-            ).build()
+    suspend fun updateListingStatus(listingId: String, sold: Boolean): Result<Unit> =
+        updateListingState(
+            listingId = listingId,
+            status = if (sold) com.example.model.ProductStatus.SOLD else com.example.model.ProductStatus.ACTIVE,
+        )
 
-            SupabaseHttpClient.client.newCall(request).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
-                if (!res.isSuccessful) {
-                    return@withContext Result.failure(
-                        IllegalStateException(SupabaseHttpClient.parseErrorMessage(res, raw, "Could not update listing")),
-                    )
+    suspend fun updateListingState(listingId: String, status: com.example.model.ProductStatus): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val token = validToken()
+                val url = "${SupabaseConfig.url}/rest/v1/products?id=eq.${enc(listingId)}&seller_id=eq.${enc(session.userId)}"
+                val payload = JSONObject().put("status", status.name)
+                val request = baseHeaders(
+                    Request.Builder().url(url).patch(payload.toString().toRequestBody(jsonMedia)),
+                    token,
+                ).build()
+
+                SupabaseHttpClient.client.newCall(request).execute().use { res ->
+                    val raw = res.body?.string().orEmpty()
+                    if (!res.isSuccessful) {
+                        return@withContext Result.failure(
+                            IllegalStateException(SupabaseHttpClient.parseErrorMessage(res, raw, "Could not update listing")),
+                        )
+                    }
+                    Result.success(Unit)
                 }
-                Result.success(Unit)
+            } catch (e: Exception) {
+                Result.failure(e)
             }
-        } catch (e: Exception) {
-            Result.failure(e)
         }
-    }
 
     suspend fun deleteListing(listingId: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
@@ -654,6 +705,9 @@ class SupabaseRepository(
         val sellerId = optString("seller_id")
         val phone = optString("seller_phone").takeIf { it.isNotBlank() && it != "null" }
         val allowCalls = optBoolean("allow_calls", phone != null)
+        val allowWhatsapp = optBoolean("allow_whatsapp", allowCalls)
+        val showPhone = optBoolean("show_phone", allowCalls)
+        val sellerAvatar = optString("seller_avatar_url").takeIf { it.startsWith("https://") }
         val imageUrl = optString("image_url").takeIf { it.startsWith("https://") }
         val lat = if (has("latitude") && !isNull("latitude")) optDouble("latitude") else null
         val lon = if (has("longitude") && !isNull("longitude")) optDouble("longitude") else null
@@ -679,7 +733,7 @@ class SupabaseRepository(
             imageUrl = imageUrl,
             isFeatured = optBoolean("featured", false),
             isNegotiable = optBoolean("negotiable", true),
-            isSold = optString("status") == "SOLD",
+            status = com.example.model.ProductStatus.fromWire(optString("status")),
             isOwnerListing = sellerId == currentUserId,
             seller = Seller(
                 id = sellerId,
@@ -687,6 +741,9 @@ class SupabaseRepository(
                 city = optString("seller_city").ifBlank { optString("city") },
                 phone = phone,
                 allowCalls = allowCalls,
+                allowWhatsapp = allowWhatsapp,
+                showPhone = showPhone,
+                avatarUrl = sellerAvatar,
                 isVerified = true,
             ),
         )
@@ -750,19 +807,24 @@ class SupabaseRepository(
         )
     }
 
-    private fun compressImageUri(context: Context, uri: Uri): ByteArray? {
+    internal fun compressImageUri(
+        context: Context,
+        uri: Uri,
+        maxDimPx: Int = 1280,
+        quality: Int = 80,
+    ): ByteArray? {
         return try {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
             var sampleSize = 1
-            while (maxDim / sampleSize > 1280) {
+            while (maxDim / sampleSize > maxDimPx) {
                 sampleSize *= 2
             }
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
-            val ratio = (1280f / maxOf(decoded.width, decoded.height).toFloat()).coerceAtMost(1f)
+            val ratio = (maxDimPx.toFloat() / maxOf(decoded.width, decoded.height).toFloat()).coerceAtMost(1f)
             val scaled = if (ratio < 1f) {
                 Bitmap.createScaledBitmap(
                     decoded,
@@ -774,7 +836,7 @@ class SupabaseRepository(
                 decoded
             }
             val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
             if (scaled !== decoded) decoded.recycle()
             scaled.recycle()
             out.toByteArray()
