@@ -609,9 +609,10 @@ private fun ChangePasswordDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (localError != null) {
+                val errMsg = localError
+                if (errMsg != null) {
                     Text(
-                        text = localError!!,
+                        text = errMsg,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )

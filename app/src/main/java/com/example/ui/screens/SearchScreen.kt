@@ -61,12 +61,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.CategoryCatalog
 import com.example.model.ItemCondition
 import com.example.model.MarketplaceCategory
 import com.example.model.NearbyRadiusOption
 import com.example.model.Product
 import com.example.model.SortOption
+import com.example.ui.components.AdBannerCard
+import com.example.ui.components.CategoryPickerSheet
 import com.example.ui.components.CityPickerSheet
+import com.example.ui.components.LocalBusinessAdCard
 import com.example.ui.components.ProductGridCard
 import com.example.viewmodel.MarketplaceUiState
 
@@ -85,10 +89,12 @@ fun SearchScreen(
     onResetFilters: () -> Unit,
     onProductClick: (String) -> Unit,
     onToggleWishlist: (Product) -> Unit,
+    onSubcategorySelect: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     var showCitySheet by remember { mutableStateOf(false) }
+    var showCategorySheet by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
     LocalContext.current
 
@@ -260,6 +266,29 @@ fun SearchScreen(
                     )
                 }
 
+                item {
+                    FilterChip(
+                        selected = false,
+                        onClick = { showCategorySheet = true },
+                        label = {
+                            Text(
+                                text = stringResource(R.string.cat_picker_title),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.FilterList,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("search_all_categories_button"),
+                    )
+                }
+
                 items(MarketplaceCategory.entries) { category ->
                     val selected = uiState.searchCategory == category
                     FilterChip(
@@ -287,6 +316,37 @@ fun SearchScreen(
                             .height(48.dp)
                             .testTag("search_cat_chip_${category.id}"),
                     )
+                }
+            }
+
+            // Subcategory chips when a specific category is selected
+            if (uiState.searchCategory != MarketplaceCategory.ALL) {
+                val subcats = CategoryCatalog.subcategoriesFor(uiState.searchCategory, uiState.dynamicSubcategories)
+                if (subcats.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = uiState.searchSubcategoryId.isBlank(),
+                                onClick = { onSubcategorySelect("") },
+                                label = { Text(stringResource(R.string.cat_all), style = MaterialTheme.typography.labelMedium) },
+                                modifier = Modifier.height(48.dp),
+                            )
+                        }
+                        items(subcats, key = { it.id }) { sub ->
+                            val selected = uiState.searchSubcategoryId == sub.id
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSubcategorySelect(if (selected) "" else sub.id) },
+                                label = {
+                                    Text(
+                                        text = sub.localizedName(uiState.settings.language),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                                modifier = Modifier.height(48.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -447,6 +507,21 @@ fun SearchScreen(
                 }
             }
 
+            item {
+                AdBannerCard(
+                    adsEnabled = uiState.featureFlags.adsEnabled,
+                    isOnline = uiState.isOnline,
+                )
+            }
+
+            val searchLocalAd = uiState.localAds.firstOrNull { it.placement == "SEARCH_FEED" }
+                ?: uiState.localAds.firstOrNull()
+            if (searchLocalAd != null) {
+                item {
+                    LocalBusinessAdCard(ad = searchLocalAd)
+                }
+            }
+
             if (resultRows.isEmpty()) {
                 item {
                     Surface(
@@ -521,6 +596,16 @@ fun SearchScreen(
             selectedCity = uiState.selectedCity,
             onCitySelected = onCitySelected,
             onDismiss = { showCitySheet = false },
+        )
+    }
+
+    if (showCategorySheet) {
+        CategoryPickerSheet(
+            categories = MarketplaceCategory.entries.filter { it != MarketplaceCategory.ALL },
+            selectedCategory = uiState.searchCategory,
+            includeAllOption = true,
+            onSelect = { onCategorySelect(it) },
+            onDismiss = { showCategorySheet = false },
         )
     }
 }

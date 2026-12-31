@@ -5,24 +5,32 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AuthSession
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
+import java.io.IOException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(name = "bsi_secure_session")
+private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "bsi_secure_session",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 /**
  * Persists the user's Supabase Auth session encrypted with an Android Keystore AES-256-GCM key.
+ * Hardened against corrupt DataStore files and OEM Keystore exceptions on real Android devices.
  */
 class SecureSessionStore(private val context: Context) {
 
@@ -30,8 +38,14 @@ class SecureSessionStore(private val context: Context) {
 
     suspend fun load(): AuthSession? {
         return try {
-            val encoded = context.sessionDataStore.data.map { it[sessionKey] }.first() ?: return null
-            val decrypted = decrypt(encoded) ?: return null
+            val encoded = context.sessionDataStore.data
+                .catch { emit(emptyPreferences()) }
+                .map { it[sessionKey] }
+                .first() ?: return null
+            val decrypted = decrypt(encoded) ?: run {
+                safeClear()
+                return null
+            }
             val json = JSONObject(decrypted)
             val accessToken = json.optString("accessToken")
             val refreshToken = json.optString("refreshToken")
@@ -49,40 +63,61 @@ class SecureSessionStore(private val context: Context) {
                 createdAt = json.optString("createdAt", ""),
                 avatarUrl = json.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
             )
-        } catch (_: Exception) {
-            clear()
+        } catch (_: Throwable) {
+            safeClear()
             null
         }
     }
 
     suspend fun save(session: AuthSession) {
-        val json = JSONObject().apply {
-            put("accessToken", session.accessToken)
-            put("refreshToken", session.refreshToken)
-            put("userId", session.userId)
-            put("displayName", session.displayName)
-            put("phone", session.phone)
-            put("city", session.city)
-            put("expiresAtEpochSec", session.expiresAtEpochSec)
-            put("email", session.email)
-            put("createdAt", session.createdAt)
-            put("avatarUrl", session.avatarUrl ?: JSONObject.NULL)
-        }
-        val encrypted = encrypt(json.toString()) ?: return
-        context.sessionDataStore.edit { prefs ->
-            prefs[sessionKey] = encrypted
+        try {
+            val json = JSONObject().apply {
+                put("accessToken", session.accessToken)
+                put("refreshToken", session.refreshToken)
+                put("userId", session.userId)
+                put("displayName", session.displayName)
+                put("phone", session.phone)
+                put("city", session.city)
+                put("expiresAtEpochSec", session.expiresAtEpochSec)
+                put("email", session.email)
+                put("createdAt", session.createdAt)
+                put("avatarUrl", session.avatarUrl ?: JSONObject.NULL)
+            }
+            val encrypted = encrypt(json.toString()) ?: return
+            context.sessionDataStore.edit { prefs ->
+                prefs[sessionKey] = encrypted
+            }
+        } catch (_: IOException) {
+            // Do not crash app on transient storage errors
+        } catch (_: Throwable) {
+            // Do not crash app on OEM Keystore issues
         }
     }
 
     suspend fun clear() {
-        context.sessionDataStore.edit { prefs ->
-            prefs.remove(sessionKey)
+        safeClear()
+    }
+
+    private suspend fun safeClear() {
+        try {
+            context.sessionDataStore.edit { prefs ->
+                prefs.remove(sessionKey)
+            }
+        } catch (_: Throwable) {
+            // Ignore IO / corruption errors while clearing session
         }
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun getOrCreateKey(resetOnError: Boolean = true): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        val existing = try {
+            keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        } catch (_: Throwable) {
+            if (resetOnError) {
+                runCatching { keyStore.deleteEntry(KEY_ALIAS) }
+            }
+            null
+        }
         if (existing != null) return existing
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
@@ -108,7 +143,7 @@ class SecureSessionStore(private val context: Context) {
             System.arraycopy(iv, 0, combined, 0, iv.size)
             System.arraycopy(cipherText, 0, combined, iv.size, cipherText.size)
             Base64.encodeToString(combined, Base64.NO_WRAP)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -120,9 +155,9 @@ class SecureSessionStore(private val context: Context) {
             val iv = combined.copyOfRange(0, IV_LENGTH)
             val cipherText = combined.copyOfRange(IV_LENGTH, combined.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_LENGTH, iv))
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(resetOnError = false), GCMParameterSpec(GCM_TAG_LENGTH, iv))
             String(cipher.doFinal(cipherText), Charsets.UTF_8)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }

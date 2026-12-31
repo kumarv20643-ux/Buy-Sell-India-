@@ -10,8 +10,7 @@ object SupabaseConfig {
         get() = BuildConfig.SUPABASE_ANON_KEY.trim()
 
     val isConfigured: Boolean
-        get() = url.startsWith("https://") &&
-            url.contains(".") &&
+        get() = SupabaseHttpClient.isValidHttpsUrl(url) &&
             !url.contains("your-project-ref", ignoreCase = true) &&
             anonKey.length > 20 &&
             !anonKey.contains("YOUR_", ignoreCase = true)

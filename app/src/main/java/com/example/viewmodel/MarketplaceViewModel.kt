@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.data.AppPreferencesStore
 import com.example.data.LocationHelper
+import com.example.data.MonetizationRepository
 import com.example.data.SettingsRepository
 import com.example.data.SupabaseAuthClient
 import com.example.data.SupabaseRepository
@@ -14,10 +15,16 @@ import com.example.model.AppLanguage
 import com.example.model.AppUpdateInfo
 import com.example.model.AuthSession
 import com.example.model.BlockedUser
+import com.example.model.CategoryCatalog
 import com.example.model.ChatMessage
 import com.example.model.Conversation
+import com.example.model.FeatureFlags
+import com.example.model.FeaturedPlan
 import com.example.model.ItemCondition
+import com.example.model.LocalBusinessAd
 import com.example.model.MarketplaceCategory
+import com.example.model.MembershipPlan
+import com.example.model.MonetizationOrderRecord
 import com.example.model.NearbyRadiusOption
 import com.example.model.OfferRecord
 import com.example.model.OfferType
@@ -26,11 +33,13 @@ import com.example.model.ProblemReportRecord
 import com.example.model.Product
 import com.example.model.ProductStatus
 import com.example.model.SortOption
+import com.example.model.SubcategoryOption
 import com.example.model.SupportConfig
 import com.example.model.ThemeMode
 import com.example.model.UserLocation
 import com.example.model.UserProfile
 import com.example.model.UserSettings
+import com.example.model.VerificationRequestRecord
 import com.example.model.formatDisplayDate
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -63,6 +72,7 @@ data class MarketplaceUiState(
     val selectedHomeCategory: MarketplaceCategory = MarketplaceCategory.ALL,
     val searchQuery: String = "",
     val searchCategory: MarketplaceCategory = MarketplaceCategory.ALL,
+    val searchSubcategoryId: String = "",
     val searchCondition: ItemCondition? = null,
     val sortOption: SortOption = SortOption.NEWEST,
     val recentSearches: List<String> = emptyList(),
@@ -74,6 +84,13 @@ data class MarketplaceUiState(
     val isCheckingUpdate: Boolean = false,
     val hasCheckedUpdate: Boolean = false,
     val sessionExpiresAtEpochSec: Long = 0L,
+    val dynamicSubcategories: List<SubcategoryOption> = emptyList(),
+    val localAds: List<LocalBusinessAd> = emptyList(),
+    val featureFlags: FeatureFlags = FeatureFlags(),
+    val myOrders: List<MonetizationOrderRecord> = emptyList(),
+    val myVerifications: List<VerificationRequestRecord> = emptyList(),
+    val myLocalAds: List<LocalBusinessAd> = emptyList(),
+    val isOnline: Boolean = true,
     val currentUser: UserProfile,
 ) {
     val wishlistIds: Set<String> get() = savedIds
@@ -100,19 +117,30 @@ data class MarketplaceUiState(
                 .filter { it.isActive }
                 .filter { selectedCity == "All India" || it.city == selectedCity }
                 .filter { searchCategory == MarketplaceCategory.ALL || it.category == searchCategory }
+                .filter { searchSubcategoryId.isBlank() || it.subcategoryId == searchSubcategoryId }
                 .filter { searchCondition == null || it.condition == searchCondition }
                 .filter {
                     if (maxKm == null || userLocation == null) true
                     else it.distanceKm != null && it.distanceKm <= maxKm
                 }
                 .filter {
-                    q.isEmpty() ||
+                    if (q.isEmpty()) true else {
+                        val subEn = CategoryCatalog.findSubcategoryLabel(it.subcategoryId, AppLanguage.ENGLISH, dynamicSubcategories).lowercase()
+                        val subHi = CategoryCatalog.findSubcategoryLabel(it.subcategoryId, AppLanguage.HINDI, dynamicSubcategories).lowercase()
                         it.title.lowercase().contains(q) ||
-                        it.brand.lowercase().contains(q) ||
-                        it.category.label.lowercase().contains(q) ||
-                        it.city.lowercase().contains(q) ||
-                        it.locality.lowercase().contains(q) ||
-                        it.description.lowercase().contains(q)
+                            it.brand.lowercase().contains(q) ||
+                            it.model.lowercase().contains(q) ||
+                            it.category.label.lowercase().contains(q) ||
+                            subEn.contains(q) ||
+                            subHi.contains(q) ||
+                            it.city.lowercase().contains(q) ||
+                            it.locality.lowercase().contains(q) ||
+                            it.state.lowercase().contains(q) ||
+                            it.district.lowercase().contains(q) ||
+                            it.village.lowercase().contains(q) ||
+                            it.pinCode.contains(q) ||
+                            it.description.lowercase().contains(q)
+                    }
                 }
                 .let { list ->
                     when (sortOption) {
@@ -168,6 +196,9 @@ class MarketplaceViewModel(
     private val onAccountDeleted: () -> Unit,
 ) : ViewModel() {
 
+    val mainRepository: SupabaseRepository get() = repository
+    private val monetizationRepository = MonetizationRepository(repository)
+
     private val _uiState = MutableStateFlow(
         MarketplaceUiState(
             isLoading = true,
@@ -220,6 +251,8 @@ class MarketplaceViewModel(
                 val historyDef = async { settingsRepository.fetchSearchHistory() }
                 val viewedDef = async { settingsRepository.fetchRecentlyViewedIds() }
                 val configDef = async { settingsRepository.fetchAppConfigMap() }
+                val subcatsDef = async { repository.fetchDynamicSubcategories() }
+                val adsDef = async { repository.fetchActiveLocalAds() }
 
                 val profileRes = profileDef.await()
                 val activeRes = activeDef.await()
@@ -232,6 +265,8 @@ class MarketplaceViewModel(
                 val historyRes = historyDef.await()
                 val viewedRes = viewedDef.await()
                 val configRes = configDef.await()
+                val subcatsRes = subcatsDef.await()
+                val adsRes = adsDef.await()
 
                 val firstError = listOf(activeRes, mineRes, savedRes, offersRes, chatsRes)
                     .firstOrNull { it.isFailure }
@@ -264,6 +299,11 @@ class MarketplaceViewModel(
                     latestVersionCode = cfg["latest_version_code"]?.toIntOrNull(),
                     updateUrl = cfg["update_url"]?.takeIf { it.startsWith("https://") },
                 )
+                val flags = FeatureFlags(
+                    adsEnabled = cfg["ads_enabled"]?.equals("false", ignoreCase = true) != true,
+                    transactionCommissionEnabled = cfg["transaction_commission_enabled"]?.equals("true", ignoreCase = true) == true,
+                    paymentGatewayConfigured = cfg["payment_gateway_configured"]?.equals("true", ignoreCase = true) == true,
+                )
 
                 _uiState.update { state ->
                     val loc = state.userLocation
@@ -284,11 +324,22 @@ class MarketplaceViewModel(
                         recentlyViewedIds = remoteViewed ?: state.recentlyViewedIds,
                         supportConfig = supportCfg,
                         appUpdateInfo = updateInfo,
+                        featureFlags = flags,
+                        dynamicSubcategories = subcatsRes.getOrDefault(state.dynamicSubcategories),
+                        localAds = adsRes.getOrDefault(state.localAds),
                         sessionExpiresAtEpochSec = repository.currentSession.expiresAtEpochSec,
                         errorMessage = firstError,
                     )
                 }
             }
+        }
+    }
+
+    fun setOnlineStatus(online: Boolean) {
+        val wasOffline = !_uiState.value.isOnline
+        _uiState.update { it.copy(isOnline = online) }
+        if (wasOffline && online) {
+            refreshAll(initial = false)
         }
     }
 
@@ -448,7 +499,13 @@ class MarketplaceViewModel(
     }
 
     fun selectSearchCategory(category: MarketplaceCategory) {
-        _uiState.update { it.copy(searchCategory = category) }
+        _uiState.update { it.copy(searchCategory = category, searchSubcategoryId = "") }
+    }
+
+    fun selectSearchSubcategory(subcategoryId: String) {
+        _uiState.update {
+            it.copy(searchSubcategoryId = if (it.searchSubcategoryId == subcategoryId) "" else subcategoryId)
+        }
     }
 
     fun selectSearchCondition(condition: ItemCondition?) {
@@ -466,6 +523,7 @@ class MarketplaceViewModel(
             it.copy(
                 searchQuery = "",
                 searchCategory = MarketplaceCategory.ALL,
+                searchSubcategoryId = "",
                 searchCondition = null,
                 nearbyRadius = NearbyRadiusOption.ALL,
                 sortOption = SortOption.NEWEST,
@@ -478,6 +536,7 @@ class MarketplaceViewModel(
         _uiState.update {
             it.copy(
                 searchCategory = category,
+                searchSubcategoryId = "",
                 searchQuery = "",
                 searchCondition = null,
             )
@@ -526,13 +585,21 @@ class MarketplaceViewModel(
         title: String,
         priceInr: Long,
         category: MarketplaceCategory,
+        subcategoryId: String = "",
         condition: ItemCondition,
         city: String,
         locality: String,
+        state: String = "",
+        district: String = "",
+        village: String = "",
+        pinCode: String = "",
+        fullAddress: String = "",
         location: UserLocation?,
         brand: String,
+        model: String = "",
         warrantyInfo: String,
         description: String,
+        sellerName: String = _uiState.value.currentUser.name,
         sellerPhone: String?,
         allowCalls: Boolean,
         allowWhatsapp: Boolean,
@@ -541,6 +608,7 @@ class MarketplaceViewModel(
         featured: Boolean,
         onCreated: (String) -> Unit,
     ) {
+        if (_uiState.value.isSubmitting) return
         val user = _uiState.value.currentUser
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, isUploadingPhoto = selectedImageUri != null) }
@@ -564,7 +632,7 @@ class MarketplaceViewModel(
 
             _uiState.update { it.copy(isUploadingPhoto = false) }
             val result = repository.createListing(
-                sellerName = user.name,
+                sellerName = sellerName.ifBlank { user.name },
                 sellerCity = user.city,
                 sellerPhone = sellerPhone ?: user.phone,
                 allowCalls = allowCalls,
@@ -573,11 +641,18 @@ class MarketplaceViewModel(
                 sellerAvatarUrl = user.avatarUrl,
                 title = title,
                 brand = brand,
+                model = model,
                 category = category,
+                subcategoryId = subcategoryId,
                 condition = condition,
                 priceInr = priceInr,
                 city = city,
                 locality = locality,
+                state = state,
+                district = district,
+                village = village,
+                pinCode = pinCode,
+                fullAddress = fullAddress,
                 location = location,
                 description = description,
                 warrantyInfo = warrantyInfo,
@@ -596,6 +671,96 @@ class MarketplaceViewModel(
                     _uiState.update {
                         it.copy(bannerMessage = err.localizedMessage ?: "Could not publish listing.")
                     }
+                }
+        }
+    }
+
+    fun updateExistingListing(
+        context: Context,
+        listingId: String,
+        selectedImageUri: Uri?,
+        existingImageUrl: String?,
+        title: String,
+        priceInr: Long,
+        category: MarketplaceCategory,
+        subcategoryId: String,
+        condition: ItemCondition,
+        city: String,
+        locality: String,
+        state: String,
+        district: String,
+        village: String,
+        pinCode: String,
+        fullAddress: String,
+        location: UserLocation?,
+        brand: String,
+        model: String,
+        warrantyInfo: String,
+        description: String,
+        sellerName: String,
+        sellerPhone: String?,
+        allowCalls: Boolean,
+        allowWhatsapp: Boolean,
+        showPhone: Boolean,
+        negotiable: Boolean,
+        onUpdated: () -> Unit,
+    ) {
+        if (_uiState.value.isSubmitting) return
+        val user = _uiState.value.currentUser
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, isUploadingPhoto = selectedImageUri != null) }
+            var finalImageUrl = existingImageUrl
+            if (selectedImageUri != null) {
+                val uploadRes = repository.uploadProductPhoto(context, selectedImageUri)
+                if (uploadRes.isFailure) {
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            isUploadingPhoto = false,
+                            bannerMessage = uploadRes.exceptionOrNull()?.localizedMessage ?: "Photo upload failed.",
+                        )
+                    }
+                    return@launch
+                }
+                finalImageUrl = uploadRes.getOrNull()
+            }
+            _uiState.update { it.copy(isUploadingPhoto = false) }
+            val res = repository.updateListing(
+                listingId = listingId,
+                sellerName = sellerName.ifBlank { user.name },
+                sellerPhone = sellerPhone ?: user.phone,
+                allowCalls = allowCalls,
+                allowWhatsapp = allowWhatsapp,
+                showPhone = showPhone,
+                title = title,
+                brand = brand,
+                model = model,
+                category = category,
+                subcategoryId = subcategoryId,
+                condition = condition,
+                priceInr = priceInr,
+                city = city,
+                locality = locality,
+                state = state,
+                district = district,
+                village = village,
+                pinCode = pinCode,
+                fullAddress = fullAddress,
+                location = location,
+                description = description,
+                warrantyInfo = warrantyInfo,
+                imageUrl = finalImageUrl,
+                negotiable = negotiable,
+            )
+            _uiState.update { it.copy(isSubmitting = false) }
+            res
+                .onSuccess {
+                    _uiState.update { it.copy(bannerMessage = "Listing updated!") }
+                    refreshAll(initial = false)
+                    onUpdated()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(bannerMessage = err.localizedMessage ?: "Could not update listing.") }
                 }
         }
     }
@@ -909,8 +1074,10 @@ class MarketplaceViewModel(
         description: String,
         screenshotUri: Uri?,
         successMessage: String,
+        listingId: String? = null,
         onSubmitted: () -> Unit,
     ) {
+        if (_uiState.value.isSubmitting) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, isUploadingPhoto = screenshotUri != null) }
             var screenshotUrl: String? = null
@@ -929,7 +1096,7 @@ class MarketplaceViewModel(
                 screenshotUrl = up.getOrNull()
             }
             _uiState.update { it.copy(isUploadingPhoto = false) }
-            val res = settingsRepository.submitProblemReport(category, description, screenshotUrl)
+            val res = settingsRepository.submitProblemReport(category, description, screenshotUrl, listingId)
             _uiState.update { it.copy(isSubmitting = false) }
             res
                 .onSuccess {
@@ -940,6 +1107,105 @@ class MarketplaceViewModel(
                 .onFailure { err ->
                     _uiState.update { it.copy(bannerMessage = err.localizedMessage ?: "Could not submit report.") }
                 }
+        }
+    }
+
+    // --- Monetization Hub (Honest PENDING_GATEWAY intents, zero fake payments) ---
+
+    fun loadMonetizationData() {
+        viewModelScope.launch {
+            coroutineScope {
+                val ordersDef = async { monetizationRepository.fetchMyOrders() }
+                val verDef = async { monetizationRepository.fetchMyVerificationRequests() }
+                val adsDef = async { monetizationRepository.fetchMyLocalAds() }
+                _uiState.update {
+                    it.copy(
+                        myOrders = ordersDef.await().getOrDefault(it.myOrders),
+                        myVerifications = verDef.await().getOrDefault(it.myVerifications),
+                        myLocalAds = adsDef.await().getOrDefault(it.myLocalAds),
+                    )
+                }
+            }
+        }
+    }
+
+    fun requestFeaturedPlan(listingId: String, plan: FeaturedPlan, successMsg: String) {
+        if (_uiState.value.isSubmitting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true) }
+            val res = monetizationRepository.createFeaturedOrder(listingId, plan)
+            _uiState.update { it.copy(isSubmitting = false) }
+            res.onSuccess {
+                _uiState.update { it.copy(bannerMessage = successMsg) }
+                loadMonetizationData()
+            }.onFailure { err ->
+                _uiState.update { it.copy(bannerMessage = err.localizedMessage ?: "Could not save request.") }
+            }
+        }
+    }
+
+    fun requestMembershipPlan(plan: MembershipPlan, successMsg: String) {
+        if (_uiState.value.isSubmitting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true) }
+            val res = monetizationRepository.createMembershipOrder(plan)
+            _uiState.update { it.copy(isSubmitting = false) }
+            res.onSuccess {
+                _uiState.update { it.copy(bannerMessage = successMsg) }
+                loadMonetizationData()
+            }.onFailure { err ->
+                _uiState.update { it.copy(bannerMessage = err.localizedMessage ?: "Could not save request.") }
+            }
+        }
+    }
+
+    fun submitVerification(businessName: String, note: String, successMsg: String, onDone: () -> Unit) {
+        if (_uiState.value.isSubmitting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true) }
+            val res = monetizationRepository.submitVerificationRequest(businessName, note)
+            _uiState.update { it.copy(isSubmitting = false) }
+            res.onSuccess {
+                _uiState.update { it.copy(bannerMessage = successMsg) }
+                loadMonetizationData()
+                onDone()
+            }.onFailure { err ->
+                _uiState.update { it.copy(bannerMessage = err.localizedMessage ?: "Could not submit request.") }
+            }
+        }
+    }
+
+    fun submitLocalAd(
+        businessName: String,
+        headline: String,
+        description: String,
+        city: String,
+        phone: String,
+        targetUrl: String,
+        placement: String,
+        successMsg: String,
+        onDone: () -> Unit,
+    ) {
+        if (_uiState.value.isSubmitting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true) }
+            val res = monetizationRepository.submitLocalBusinessAd(
+                businessName = businessName,
+                headline = headline,
+                description = description,
+                city = city,
+                contactPhone = phone,
+                targetUrl = targetUrl,
+                placement = placement,
+            )
+            _uiState.update { it.copy(isSubmitting = false) }
+            res.onSuccess {
+                _uiState.update { it.copy(bannerMessage = successMsg) }
+                loadMonetizationData()
+                onDone()
+            }.onFailure { err ->
+                _uiState.update { it.copy(bannerMessage = err.localizedMessage ?: "Could not submit ad.") }
+            }
         }
     }
 

@@ -102,6 +102,7 @@ fun ProfileScreen(
     onSellClick: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onSetListingStatus: (String, ProductStatus) -> Unit = { _, _ -> },
+    onEditListing: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
@@ -296,6 +297,7 @@ fun ProfileScreen(
                                 onSetListingStatus(listing.id, next)
                             },
                             onDelete = { onDeleteListing(listing.id) },
+                            onEdit = { onEditListing(listing.id) },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                     }
@@ -529,6 +531,7 @@ private fun OwnerListingRow(
     onToggleSold: () -> Unit,
     onToggleInactive: () -> Unit,
     onDelete: () -> Unit,
+    onEdit: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -591,6 +594,16 @@ private fun OwnerListingRow(
                 ) {
                     Text(
                         text = stringResource(if (product.isSold) R.string.profile_relist else R.string.profile_mark_sold),
+                    )
+                }
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier.testTag("profile_edit_listing_${product.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = stringResource(R.string.common_edit),
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
                 IconButton(onClick = onDelete) {

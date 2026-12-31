@@ -66,7 +66,7 @@ class SupabaseAuthClient {
                     val msg = SupabaseHttpClient.parseErrorMessage(response, raw, "Sign up failed")
                     // If rate limited or already registered, seamlessly try signing in instead!
                     if (msg.contains("rate limit", ignoreCase = true) || msg.contains("already registered", ignoreCase = true)) {
-                        val fallbackSignIn = SupabaseAuthClient().signInInternal(normalizedPhone, password)
+                        val fallbackSignIn = signInInternal(normalizedPhone, password)
                         if (fallbackSignIn.isSuccess) {
                             return@withContext Result.success(fallbackSignIn.getOrThrow())
                         }
@@ -91,7 +91,7 @@ class SupabaseAuthClient {
                 Result.success(parseSession(json, cleanName, normalizedPhone, cleanCity))
             }
         } catch (e: Exception) {
-            Result.failure(IllegalStateException(e.localizedMessage ?: "Network error while signing up."))
+            Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Network error while signing up.")))
         }
     }
 
@@ -136,7 +136,7 @@ class SupabaseAuthClient {
                 Result.success(parseSession(json, "Marketplace User", normalizedPhone, "Mumbai"))
             }
         } catch (e: Exception) {
-            Result.failure(IllegalStateException(e.localizedMessage ?: "Network error while logging in."))
+            Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Network error while logging in.")))
         }
     }
 

@@ -27,8 +27,10 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -265,6 +267,29 @@ fun SettingsMainScreen(
                 onClick = { onNavigate(SettingsRoutes.VERSION) },
                 showDivider = false,
             )
+        }
+
+        // Seller Growth & Monetization Hub
+        SettingsCategoryHeader(stringResource(R.string.monetize_title))
+        SettingsGroupCard {
+            SettingsNavRow(
+                icon = Icons.Outlined.WorkspacePremium,
+                title = stringResource(R.string.monetize_title),
+                subtitle = stringResource(R.string.monetize_settings_sub),
+                testTag = "settings_row_monetization",
+                onClick = { onNavigate(SettingsRoutes.MONETIZATION) },
+                showDivider = uiState.currentUser.isAdmin,
+            )
+            if (uiState.currentUser.isAdmin) {
+                SettingsNavRow(
+                    icon = Icons.Outlined.AdminPanelSettings,
+                    title = stringResource(R.string.admin_title),
+                    subtitle = stringResource(R.string.admin_settings_sub),
+                    testTag = "settings_row_admin_panel",
+                    onClick = { onNavigate(SettingsRoutes.ADMIN_PANEL) },
+                    showDivider = false,
+                )
+            }
         }
 
         // Category 6: Session (Section 10)

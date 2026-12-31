@@ -8,17 +8,20 @@ import com.example.model.AuthSession
 import com.example.model.ChatMessage
 import com.example.model.Conversation
 import com.example.model.ItemCondition
+import com.example.model.LocalBusinessAd
 import com.example.model.MarketplaceCategory
 import com.example.model.OfferRecord
 import com.example.model.OfferStatus
 import com.example.model.OfferType
 import com.example.model.Product
 import com.example.model.Seller
+import com.example.model.SubcategoryOption
 import com.example.model.UserLocation
 import com.example.model.UserProfile
 import com.example.model.formatChatTimeMillis
 import com.example.model.formatRelativeTimeMillis
 import com.example.model.parseIsoTimestampMillis
+import com.example.util.ProhibitedContentFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -121,11 +124,17 @@ class SupabaseRepository(
                         createdAt = obj.optString("created_at").ifBlank { session.createdAt },
                         avatarUrl = obj.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" } ?: session.avatarUrl,
                         isVerified = true,
+                        role = obj.optString("role", "USER").ifBlank { "USER" },
+                        isBanned = obj.optBoolean("is_banned", false),
+                        isVerifiedSeller = obj.optBoolean("is_verified_seller", false),
+                        verificationStatus = obj.optString("verification_status", "NONE").ifBlank { "NONE" },
+                        membershipTier = obj.optString("membership_tier", "FREE").ifBlank { "FREE" },
+                        membershipExpiresAt = obj.optString("membership_expires_at").takeIf { it.isNotBlank() && it != "null" },
                     ),
                 )
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Failed to load profile")))
         }
     }
 
@@ -209,13 +218,79 @@ class SupabaseRepository(
                 val arr = JSONArray(raw)
                 val items = buildList {
                     for (i in 0 until arr.length()) {
-                        add(arr.getJSONObject(i).toProduct(session.userId))
+                        runCatching { arr.getJSONObject(i).toProduct(session.userId) }
+                            .getOrNull()
+                            ?.let { add(it) }
                     }
                 }
                 Result.success(items)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Failed to load listings")))
+        }
+    }
+
+    suspend fun fetchDynamicSubcategories(): Result<List<SubcategoryOption>> = withContext(Dispatchers.IO) {
+        try {
+            val token = validToken()
+            val url = "${SupabaseConfig.url}/rest/v1/subcategories?order=sort_order.asc"
+            val request = baseHeaders(Request.Builder().url(url).get(), token).build()
+            SupabaseHttpClient.client.newCall(request).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) return@withContext Result.success(emptyList())
+                val arr = JSONArray(raw)
+                val list = buildList {
+                    for (i in 0 until arr.length()) {
+                        runCatching {
+                            val o = arr.getJSONObject(i)
+                            SubcategoryOption(
+                                id = o.optString("id"),
+                                categoryId = o.optString("category_id"),
+                                nameEn = o.optString("name_en"),
+                                nameHi = o.optString("name_hi"),
+                                isActive = o.optBoolean("is_active", true),
+                            )
+                        }.getOrNull()?.takeIf { it.id.isNotBlank() && it.nameEn.isNotBlank() }?.let { add(it) }
+                    }
+                }
+                Result.success(list)
+            }
+        } catch (_: Exception) {
+            Result.success(emptyList())
+        }
+    }
+
+    suspend fun fetchActiveLocalAds(): Result<List<LocalBusinessAd>> = withContext(Dispatchers.IO) {
+        try {
+            val token = validToken()
+            val url = "${SupabaseConfig.url}/rest/v1/local_business_ads?status=eq.ACTIVE&order=created_at.desc&limit=10"
+            val request = baseHeaders(Request.Builder().url(url).get(), token).build()
+            SupabaseHttpClient.client.newCall(request).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) return@withContext Result.success(emptyList())
+                val arr = JSONArray(raw)
+                val list = buildList {
+                    for (i in 0 until arr.length()) {
+                        runCatching {
+                            val o = arr.getJSONObject(i)
+                            LocalBusinessAd(
+                                id = o.optString("id"),
+                                businessName = o.optString("business_name"),
+                                headline = o.optString("headline"),
+                                description = o.optString("description"),
+                                city = o.optString("city", "All India"),
+                                contactPhone = o.optString("contact_phone"),
+                                targetUrl = o.optString("target_url").takeIf { it.startsWith("https://") },
+                                placement = o.optString("placement", "HOME_FEED"),
+                                status = o.optString("status", "ACTIVE"),
+                            )
+                        }.getOrNull()?.takeIf { it.id.isNotBlank() }?.let { add(it) }
+                    }
+                }
+                Result.success(list)
+            }
+        } catch (_: Exception) {
+            Result.success(emptyList())
         }
     }
 
@@ -259,11 +334,18 @@ class SupabaseRepository(
         sellerAvatarUrl: String? = null,
         title: String,
         brand: String,
+        model: String = "",
         category: MarketplaceCategory,
+        subcategoryId: String = "",
         condition: ItemCondition,
         priceInr: Long,
         city: String,
         locality: String,
+        state: String = "",
+        district: String = "",
+        village: String = "",
+        pinCode: String = "",
+        fullAddress: String = "",
         location: UserLocation?,
         description: String,
         warrantyInfo: String,
@@ -278,6 +360,9 @@ class SupabaseRepository(
             require(trimmedTitle.length in 3..100) { "Title must be 3-100 characters." }
             require(priceInr in 1..100_000_000L) { "Enter a valid price in ₹." }
             require(trimmedDesc.length in 10..2000) { "Description must be 10-2000 characters." }
+            require(ProhibitedContentFilter.isAllowed(trimmedTitle, trimmedDesc, brand, model)) {
+                "This listing appears to contain prohibited or restricted items."
+            }
 
             val needsPhone = allowCalls || allowWhatsapp || showPhone
             val sanitizedPhone = if (needsPhone && !sellerPhone.isNullOrBlank()) {
@@ -286,6 +371,7 @@ class SupabaseRepository(
                 null
             }
 
+            val cleanPin = pinCode.filter { it.isDigit() }.take(6)
             val payload = JSONObject().apply {
                 put("seller_id", session.userId)
                 put("seller_name", sellerName.trim().ifBlank { "Marketplace Seller" }.take(80))
@@ -299,11 +385,19 @@ class SupabaseRepository(
                 }
                 put("title", trimmedTitle)
                 put("brand", brand.trim().take(60))
+                put("model", model.trim().take(80))
                 put("category", category.name)
+                put("category_id", category.id)
+                put("subcategory_id", subcategoryId.trim().take(80))
                 put("condition", condition.name)
                 put("price_inr", priceInr)
                 put("city", city.trim().take(40))
                 put("locality", locality.trim().take(80))
+                put("state", state.trim().take(60))
+                put("district", district.trim().take(60))
+                put("village", village.trim().take(80))
+                put("pin_code", cleanPin)
+                put("full_address", fullAddress.trim().take(240))
                 if (location != null) {
                     put("latitude", location.latitude)
                     put("longitude", location.longitude)
@@ -312,7 +406,8 @@ class SupabaseRepository(
                 if (warrantyInfo.isNotBlank()) put("warranty_info", warrantyInfo.trim().take(120))
                 if (!imageUrl.isNullOrBlank() && imageUrl.startsWith("https://")) put("image_url", imageUrl)
                 put("negotiable", negotiable)
-                put("featured", featured)
+                // Normal uploads are free and never self-featured; featured status requires verified plan/admin
+                put("featured", false)
                 put("status", "ACTIVE")
             }
 
@@ -336,7 +431,102 @@ class SupabaseRepository(
                 Result.success(newId)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Could not publish listing.")))
+        }
+    }
+
+    suspend fun updateListing(
+        listingId: String,
+        sellerName: String,
+        sellerPhone: String?,
+        allowCalls: Boolean,
+        allowWhatsapp: Boolean,
+        showPhone: Boolean,
+        title: String,
+        brand: String,
+        model: String,
+        category: MarketplaceCategory,
+        subcategoryId: String,
+        condition: ItemCondition,
+        priceInr: Long,
+        city: String,
+        locality: String,
+        state: String,
+        district: String,
+        village: String,
+        pinCode: String,
+        fullAddress: String,
+        location: UserLocation?,
+        description: String,
+        warrantyInfo: String,
+        imageUrl: String?,
+        negotiable: Boolean,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val trimmedTitle = title.trim()
+            val trimmedDesc = description.trim()
+            require(category != MarketplaceCategory.ALL) { "Choose a product category." }
+            require(trimmedTitle.length in 3..100) { "Title must be 3-100 characters." }
+            require(priceInr in 1..100_000_000L) { "Enter a valid price in ₹." }
+            require(trimmedDesc.length in 10..2000) { "Description must be 10-2000 characters." }
+            require(ProhibitedContentFilter.isAllowed(trimmedTitle, trimmedDesc, brand, model)) {
+                "This listing appears to contain prohibited or restricted items."
+            }
+
+            val needsPhone = allowCalls || allowWhatsapp || showPhone
+            val sanitizedPhone = if (needsPhone && !sellerPhone.isNullOrBlank()) {
+                SupabaseAuthClient.validateIndianMobile(sellerPhone)
+            } else {
+                null
+            }
+            val payload = JSONObject().apply {
+                put("seller_name", sellerName.trim().ifBlank { "Marketplace Seller" }.take(80))
+                if (sanitizedPhone != null) put("seller_phone", sanitizedPhone) else put("seller_phone", JSONObject.NULL)
+                put("allow_calls", allowCalls && sanitizedPhone != null)
+                put("allow_whatsapp", allowWhatsapp && sanitizedPhone != null)
+                put("show_phone", showPhone && sanitizedPhone != null)
+                put("title", trimmedTitle)
+                put("brand", brand.trim().take(60))
+                put("model", model.trim().take(80))
+                put("category", category.name)
+                put("category_id", category.id)
+                put("subcategory_id", subcategoryId.trim().take(80))
+                put("condition", condition.name)
+                put("price_inr", priceInr)
+                put("city", city.trim().take(40))
+                put("locality", locality.trim().take(80))
+                put("state", state.trim().take(60))
+                put("district", district.trim().take(60))
+                put("village", village.trim().take(80))
+                put("pin_code", pinCode.filter { it.isDigit() }.take(6))
+                put("full_address", fullAddress.trim().take(240))
+                if (location != null) {
+                    put("latitude", location.latitude)
+                    put("longitude", location.longitude)
+                }
+                put("description", trimmedDesc)
+                if (warrantyInfo.isNotBlank()) put("warranty_info", warrantyInfo.trim().take(120))
+                if (!imageUrl.isNullOrBlank() && imageUrl.startsWith("https://")) put("image_url", imageUrl)
+                put("negotiable", negotiable)
+            }
+
+            val token = validToken()
+            val url = "${SupabaseConfig.url}/rest/v1/products?id=eq.${enc(listingId)}&seller_id=eq.${enc(session.userId)}"
+            val request = baseHeaders(
+                Request.Builder().url(url).patch(payload.toString().toRequestBody(jsonMedia)),
+                token,
+            ).build()
+            SupabaseHttpClient.client.newCall(request).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    return@withContext Result.failure(
+                        IllegalStateException(SupabaseHttpClient.parseErrorMessage(res, raw, "Could not update listing")),
+                    )
+                }
+                Result.success(Unit)
+            }
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Could not update listing.")))
         }
     }
 
@@ -718,20 +908,31 @@ class SupabaseRepository(
             title = optString("title"),
             priceInr = optLong("price_inr"),
             originalPriceInr = original,
-            category = MarketplaceCategory.fromWire(optString("category")),
+            category = MarketplaceCategory.fromWire(
+                optString("category_id").ifBlank { optString("category") },
+            ),
+            subcategoryId = optString("subcategory_id", ""),
             condition = ItemCondition.fromWire(optString("condition")),
             city = optString("city"),
             locality = optString("locality").ifBlank { optString("city") },
+            state = optString("state", ""),
+            district = optString("district", ""),
+            village = optString("village", ""),
+            pinCode = optString("pin_code", ""),
+            fullAddress = optString("full_address", ""),
             latitude = lat,
             longitude = lon,
             postedLabel = formatRelativeTimeMillis(createdMs),
             postedTimestamp = createdMs,
             description = optString("description"),
             brand = optString("brand").ifBlank { "Independent" },
+            model = optString("model", ""),
             warrantyInfo = optString("warranty_info").takeIf { it.isNotBlank() && it != "null" }
                 ?: "Ask seller for details",
             imageUrl = imageUrl,
             isFeatured = optBoolean("featured", false),
+            featuredPlan = optString("featured_plan").takeIf { it.isNotBlank() && it != "null" },
+            featuredUntil = optString("featured_until").takeIf { it.isNotBlank() && it != "null" },
             isNegotiable = optBoolean("negotiable", true),
             status = com.example.model.ProductStatus.fromWire(optString("status")),
             isOwnerListing = sellerId == currentUserId,
@@ -807,6 +1008,10 @@ class SupabaseRepository(
         )
     }
 
+    /**
+     * Two-pass streaming bitmap decoder that never loads full raw camera photos into heap RAM,
+     * preventing OutOfMemoryError crashes on budget Android devices.
+     */
     internal fun compressImageUri(
         context: Context,
         uri: Uri,
@@ -814,16 +1019,26 @@ class SupabaseRepository(
         quality: Int = 80,
     ): ByteArray? {
         return try {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            } ?: return null
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
             val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
             var sampleSize = 1
-            while (maxDim / sampleSize > maxDimPx) {
+            while (maxDim / sampleSize > maxDimPx * 2) {
                 sampleSize *= 2
             }
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return null
+
             val ratio = (maxDimPx.toFloat() / maxOf(decoded.width, decoded.height).toFloat()).coerceAtMost(1f)
             val scaled = if (ratio < 1f) {
                 Bitmap.createScaledBitmap(
@@ -840,7 +1055,7 @@ class SupabaseRepository(
             if (scaled !== decoded) decoded.recycle()
             scaled.recycle()
             out.toByteArray()
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }

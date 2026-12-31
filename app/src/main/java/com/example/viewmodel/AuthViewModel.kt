@@ -37,37 +37,39 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // Observe persisted language/theme/preferences immediately so even AuthScreen obeys them
         viewModelScope.launch {
-            preferencesStore.settingsFlow.collect { loaded ->
-                _uiState.update { it.copy(appSettings = loaded) }
+            try {
+                preferencesStore.settingsFlow.collect { loaded ->
+                    _uiState.update { it.copy(appSettings = loaded) }
+                }
+            } catch (_: Throwable) {
+                // Keep defaults safely if local storage throws
             }
         }
         viewModelScope.launch {
-            val saved = sessionStore.load()
-            if (saved != null && SupabaseConfig.isConfigured) {
-                val activeSession = if (saved.isExpiredOrNearExpiry) {
-                    val refreshed = authClient.refreshSession(saved)
-                    refreshed.getOrNull()?.also { sessionStore.save(it) } ?: run {
-                        sessionStore.clear()
-                        null
+            val activeSession = try {
+                val saved = sessionStore.load()
+                if (saved != null && SupabaseConfig.isConfigured) {
+                    if (saved.isExpiredOrNearExpiry) {
+                        val refreshed = authClient.refreshSession(saved)
+                        refreshed.getOrNull()?.also { sessionStore.save(it) } ?: run {
+                            sessionStore.clear()
+                            null
+                        }
+                    } else {
+                        saved
                     }
                 } else {
-                    saved
+                    null
                 }
-                _uiState.update {
-                    it.copy(
-                        isInitializing = false,
-                        session = activeSession,
-                        isSupabaseConfigured = SupabaseConfig.isConfigured,
-                    )
-                }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        isInitializing = false,
-                        session = null,
-                        isSupabaseConfigured = SupabaseConfig.isConfigured,
-                    )
-                }
+            } catch (_: Throwable) {
+                null
+            }
+            _uiState.update {
+                it.copy(
+                    isInitializing = false,
+                    session = activeSession,
+                    isSupabaseConfigured = SupabaseConfig.isConfigured,
+                )
             }
         }
     }

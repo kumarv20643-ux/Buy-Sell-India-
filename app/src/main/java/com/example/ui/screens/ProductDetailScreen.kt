@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.LocalOffer
@@ -77,9 +78,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.model.AppLanguage
+import com.example.model.CategoryCatalog
 import com.example.model.OfferType
 import com.example.model.Product
 import com.example.model.Seller
+import com.example.model.SubcategoryOption
 import com.example.model.formatDistanceKm
 import com.example.model.formatInr
 import com.example.ui.components.FeaturedProductCard
@@ -107,6 +111,9 @@ fun ProductDetailScreen(
     onBlockSeller: (Seller) -> Unit = {},
     onUnblockSeller: (Seller) -> Unit = {},
     onReportClick: () -> Unit = {},
+    onEditClick: (String) -> Unit = {},
+    language: AppLanguage = AppLanguage.ENGLISH,
+    dynamicSubcategories: List<SubcategoryOption> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -138,25 +145,37 @@ fun ProductDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (product.isOwnerListing) {
+                        val badgeText = when {
+                            product.isSold -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_sold)}"
+                            product.isInactive -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_inactive)}"
+                            else -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_active)}"
+                        }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .weight(1f)
                                 .height(50.dp),
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                val badgeText = when {
-                                    product.isSold -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_sold)}"
-                                    product.isInactive -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_inactive)}"
-                                    else -> "${stringResource(R.string.details_owner_listing_badge)} • ${stringResource(R.string.status_active)}"
-                                }
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
                                 Text(
                                     text = badgeText,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
                                 )
                             }
+                        }
+                        Button(
+                            onClick = { onEditClick(product.id) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .height(50.dp)
+                                .testTag("detail_edit_listing_button"),
+                        ) {
+                            Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.common_edit))
                         }
                     } else {
                         OutlinedButton(
@@ -494,6 +513,32 @@ fun ProductDetailScreen(
                         SpecRow(label = stringResource(R.string.details_spec_warranty), value = product.warrantyInfo)
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         SpecRow(label = stringResource(R.string.details_spec_category), value = stringResource(product.category.labelRes))
+                        if (product.subcategoryId.isNotBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            SpecRow(
+                                label = stringResource(R.string.sell_subcategory_label),
+                                value = CategoryCatalog.findSubcategoryLabel(
+                                    product.subcategoryId,
+                                    language,
+                                    dynamicSubcategories,
+                                ),
+                            )
+                        }
+                        if (product.model.isNotBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            SpecRow(label = stringResource(R.string.sell_model_label), value = product.model)
+                        }
+                        val fullLoc = listOf(product.village, product.district, product.state, product.pinCode)
+                            .filter { it.isNotBlank() }
+                            .joinToString(", ")
+                        if (fullLoc.isNotBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            SpecRow(label = stringResource(R.string.sell_location_label), value = fullLoc)
+                        }
+                        if (product.fullAddress.isNotBlank()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            SpecRow(label = stringResource(R.string.sell_address_label), value = product.fullAddress)
+                        }
                     }
                 }
             }

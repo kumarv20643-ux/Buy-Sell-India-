@@ -455,6 +455,7 @@ class SettingsRepository(
         category: ProblemReportCategory,
         description: String,
         screenshotUrl: String?,
+        listingId: String? = null,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val cleanDesc = description.trim()
@@ -468,6 +469,9 @@ class SettingsRepository(
                 put("description", cleanDesc)
                 if (!screenshotUrl.isNullOrBlank() && screenshotUrl.startsWith("https://")) {
                     put("screenshot_url", screenshotUrl)
+                }
+                if (!listingId.isNullOrBlank()) {
+                    put("listing_id", listingId)
                 }
                 put("app_version", appVersion)
                 put("device_info", deviceInfo)
@@ -485,7 +489,7 @@ class SettingsRepository(
                 Result.success(Unit)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            Result.failure(IllegalStateException(SupabaseHttpClient.friendlyNetworkError(e, "Could not submit report.")))
         }
     }
 

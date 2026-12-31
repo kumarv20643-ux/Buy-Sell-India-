@@ -52,13 +52,18 @@ object ContactActions {
     }
 
     fun shareListing(context: Context, product: Product) {
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(
-                Intent.EXTRA_TEXT,
-                "${product.title} — ${formatInr(product.priceInr)} in ${product.city} on Buy Sell India",
-            )
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(
+                    Intent.EXTRA_TEXT,
+                    "${product.title} — ${formatInr(product.priceInr)} in ${product.city} on Buy Sell India",
+                )
+            }
+            val chooser = Intent.createChooser(intent, "Share listing").apply {
+                if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
         }
-        context.startActivity(Intent.createChooser(intent, "Share listing"))
     }
 }

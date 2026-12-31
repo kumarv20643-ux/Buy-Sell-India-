@@ -17,8 +17,9 @@
 # Coroutines
 -dontwarn kotlinx.coroutines.**
 
-# Google Play Services Location
+# Google Play Services Location & AdMob
 -keep class com.google.android.gms.location.** { *; }
+-keep class com.google.android.gms.ads.** { *; }
 -dontwarn com.google.android.gms.**
 
 # App domain models

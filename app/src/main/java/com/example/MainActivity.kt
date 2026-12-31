@@ -1,5 +1,6 @@
 package com.example
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -37,6 +38,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -62,11 +64,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.data.AdminRepository
 import com.example.data.AppPreferencesStore
 import com.example.data.SecureSessionStore
 import com.example.data.SettingsRepository
 import com.example.data.SupabaseAuthClient
 import com.example.data.SupabaseRepository
+import com.example.util.NetworkMonitor
 import com.example.model.AppLanguage
 import com.example.model.AuthSession
 import com.example.model.NearbyRadiusOption
@@ -97,6 +101,9 @@ import com.example.ui.screens.settings.NotificationSettingsScreen
 import com.example.ui.screens.settings.PrivacySecurityScreen
 import com.example.ui.screens.settings.ReportProblemScreen
 import com.example.ui.screens.settings.SearchHistoryScreen
+import com.example.ui.screens.admin.AdminPanelScreen
+import com.example.ui.screens.admin.AdminViewModel
+import com.example.ui.screens.monetization.MonetizationHubScreen
 import com.example.ui.screens.settings.SettingsMainScreen
 import com.example.ui.screens.settings.SettingsRoutes
 import com.example.ui.theme.BuySellIndiaTheme
@@ -118,10 +125,12 @@ private object Routes {
     const val CHATS = "chats"
     const val PROFILE = "profile"
     const val PRODUCT_DETAIL = "product_detail/{productId}"
+    const val EDIT_LISTING = "edit_listing/{productId}"
     const val CHAT_ROOM = "chat_room/{conversationId}"
 
-    fun productDetail(productId: String) = "product_detail/$productId"
-    fun chatRoom(conversationId: String) = "chat_room/$conversationId"
+    fun productDetail(productId: String) = "product_detail/${Uri.encode(productId)}"
+    fun editListing(productId: String) = "edit_listing/${Uri.encode(productId)}"
+    fun chatRoom(conversationId: String) = "chat_room/${Uri.encode(conversationId)}"
 }
 
 private val TopLevelTabs = listOf(
@@ -172,20 +181,22 @@ fun AppAuthGate(authViewModel: AuthViewModel = viewModel()) {
                 }
 
                 else -> {
-                    val activeSession = authState.session!!
-                    key(activeSession.userId) {
-                        AuthenticatedMarketplaceApp(
-                            session = activeSession,
-                            initialSettings = authState.appSettings,
-                            authClient = authViewModel.authClient,
-                            sessionStore = authViewModel.sessionStore,
-                            preferencesStore = authViewModel.preferencesStore,
-                            onSignOut = authViewModel::signOut,
-                            onSessionUpdated = authViewModel::updateSessionLocally,
-                            onAccountDeleted = authViewModel::clearSessionAfterAccountDeletion,
-                            onGlobalLanguageChanged = authViewModel::setLanguage,
-                            onGlobalThemeChanged = authViewModel::setThemeMode,
-                        )
+                    val activeSession = authState.session
+                    if (activeSession != null) {
+                        key(activeSession.userId) {
+                            AuthenticatedMarketplaceApp(
+                                session = activeSession,
+                                initialSettings = authState.appSettings,
+                                authClient = authViewModel.authClient,
+                                sessionStore = authViewModel.sessionStore,
+                                preferencesStore = authViewModel.preferencesStore,
+                                onSignOut = authViewModel::signOut,
+                                onSessionUpdated = authViewModel::updateSessionLocally,
+                                onAccountDeleted = authViewModel::clearSessionAfterAccountDeletion,
+                                onGlobalLanguageChanged = authViewModel::setLanguage,
+                                onGlobalThemeChanged = authViewModel::setThemeMode,
+                            )
+                        }
                     }
                 }
             }
@@ -233,6 +244,17 @@ private fun AuthenticatedMarketplaceApp(
     val snackbarHostState = remember { SnackbarHostState() }
     var profileInitialTab by remember { mutableIntStateOf(0) }
     var initialReportCategory by remember { mutableStateOf(ProblemReportCategory.APP_BUG) }
+    var reportListingId by remember { mutableStateOf<String?>(null) }
+
+    val networkMonitor = remember(context) { NetworkMonitor(context) }
+    val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle()
+    DisposableEffect(networkMonitor) {
+        networkMonitor.start()
+        onDispose { networkMonitor.stop() }
+    }
+    LaunchedEffect(isOnline) {
+        viewModel.setOnlineStatus(isOnline)
+    }
 
     val showTopLevelNav = currentRoute in TopLevelTabs.map { it.route }
 
@@ -385,13 +407,20 @@ private fun AuthenticatedMarketplaceApp(
                                 navController.navigate(Routes.productDetail(productId))
                             },
                             onToggleWishlist = viewModel::toggleWishlist,
+                            onSubcategorySelect = viewModel::selectSearchSubcategory,
                         )
                     }
 
                     composable(Routes.SELL) {
                         SellProductScreen(
+                            defaultSellerName = uiState.currentUser.name,
                             defaultCity = uiState.currentUser.city,
                             defaultPhone = uiState.currentUser.phone,
+                            defaultState = uiState.settings.locationState,
+                            defaultDistrict = uiState.settings.locationDistrict,
+                            defaultVillage = uiState.settings.locationCityVillage,
+                            language = uiState.settings.language,
+                            dynamicSubcategories = uiState.dynamicSubcategories,
                             currentLocation = uiState.userLocation,
                             isFetchingLocation = uiState.isFetchingLocation,
                             isSubmitting = uiState.isSubmitting,
@@ -401,32 +430,104 @@ private fun AuthenticatedMarketplaceApp(
                             defaultShowPhone = uiState.settings.showPhoneNumber,
                             onRequestLocation = { viewModel.updateUserLocation(context, enableNearbySort = false) },
                             onLocationDenied = { viewModel.showMessage(context.getString(R.string.loc_permission_denied)) },
-                            onPublish = { uri, title, price, category, condition, city, locality, loc, brand, warranty, desc, phone, allowCalls, allowWhatsapp, showPhone, neg, feat ->
+                            onSubmitListing = { uri, title, price, category, subId, condition, city, locality, stateName, district, village, pin, address, loc, brand, model, warranty, desc, sellerName, phone, allowCalls, allowWhatsapp, showPhone, neg ->
                                 viewModel.publishListing(
                                     context = context,
                                     selectedImageUri = uri,
                                     title = title,
                                     priceInr = price,
                                     category = category,
+                                    subcategoryId = subId,
                                     condition = condition,
                                     city = city,
                                     locality = locality,
+                                    state = stateName,
+                                    district = district,
+                                    village = village,
+                                    pinCode = pin,
+                                    fullAddress = address,
                                     location = loc,
                                     brand = brand,
+                                    model = model,
                                     warrantyInfo = warranty,
                                     description = desc,
+                                    sellerName = sellerName,
                                     sellerPhone = phone,
                                     allowCalls = allowCalls,
                                     allowWhatsapp = allowWhatsapp,
                                     showPhone = showPhone,
                                     negotiable = neg,
-                                    featured = feat,
+                                    featured = false,
                                     onCreated = { createdId ->
                                         navController.navigate(Routes.productDetail(createdId))
                                     },
                                 )
                             },
                         )
+                    }
+
+                    composable(
+                        route = Routes.EDIT_LISTING,
+                        arguments = listOf(navArgument("productId") { type = NavType.StringType }),
+                    ) { entry ->
+                        val productId = Uri.decode(entry.arguments?.getString("productId").orEmpty())
+                        val editing = uiState.ownerListings.find { it.id == productId }
+                            ?: uiState.products.find { it.id == productId && it.isOwnerListing }
+                        if (editing != null) {
+                            SellProductScreen(
+                                defaultSellerName = editing.seller.name,
+                                defaultCity = editing.city,
+                                defaultPhone = editing.seller.phone.orEmpty(),
+                                defaultState = editing.state,
+                                defaultDistrict = editing.district,
+                                defaultVillage = editing.village,
+                                language = uiState.settings.language,
+                                dynamicSubcategories = uiState.dynamicSubcategories,
+                                currentLocation = uiState.userLocation,
+                                isFetchingLocation = uiState.isFetchingLocation,
+                                isSubmitting = uiState.isSubmitting,
+                                isUploadingPhoto = uiState.isUploadingPhoto,
+                                defaultAllowCalls = editing.seller.allowCalls,
+                                defaultAllowWhatsapp = editing.seller.allowWhatsapp,
+                                defaultShowPhone = editing.seller.showPhone,
+                                editingProduct = editing,
+                                onCancelEdit = { navController.popBackStack() },
+                                onRequestLocation = { viewModel.updateUserLocation(context, enableNearbySort = false) },
+                                onLocationDenied = { viewModel.showMessage(context.getString(R.string.loc_permission_denied)) },
+                                onSubmitListing = { uri, title, price, category, subId, condition, city, locality, stateName, district, village, pin, address, loc, brand, model, warranty, desc, sellerName, phone, allowCalls, allowWhatsapp, showPhone, neg ->
+                                    viewModel.updateExistingListing(
+                                        context = context,
+                                        listingId = editing.id,
+                                        selectedImageUri = uri,
+                                        existingImageUrl = editing.imageUrl,
+                                        title = title,
+                                        priceInr = price,
+                                        category = category,
+                                        subcategoryId = subId,
+                                        condition = condition,
+                                        city = city,
+                                        locality = locality,
+                                        state = stateName,
+                                        district = district,
+                                        village = village,
+                                        pinCode = pin,
+                                        fullAddress = address,
+                                        location = loc,
+                                        brand = brand,
+                                        model = model,
+                                        warrantyInfo = warranty,
+                                        description = desc,
+                                        sellerName = sellerName,
+                                        sellerPhone = phone,
+                                        allowCalls = allowCalls,
+                                        allowWhatsapp = allowWhatsapp,
+                                        showPhone = showPhone,
+                                        negotiable = neg,
+                                        onUpdated = { navController.popBackStack() },
+                                    )
+                                },
+                            )
+                        }
                     }
 
                     composable(Routes.CHATS) {
@@ -461,6 +562,7 @@ private fun AuthenticatedMarketplaceApp(
                             onToggleWishlist = viewModel::toggleWishlist,
                             onToggleSold = viewModel::toggleListingSold,
                             onSetListingStatus = viewModel::setListingStatus,
+                            onEditListing = { id -> navController.navigate(Routes.editListing(id)) },
                             onDeleteListing = viewModel::deleteListing,
                             onRespondOffer = viewModel::respondToOffer,
                             onSellClick = { navigateToTopLevel(Routes.SELL) },
@@ -472,7 +574,7 @@ private fun AuthenticatedMarketplaceApp(
                         route = Routes.PRODUCT_DETAIL,
                         arguments = listOf(navArgument("productId") { type = NavType.StringType }),
                     ) { entry ->
-                        val productId = entry.arguments?.getString("productId").orEmpty()
+                        val productId = Uri.decode(entry.arguments?.getString("productId").orEmpty())
                         LaunchedEffect(productId) {
                             viewModel.recordProductViewed(productId)
                         }
@@ -494,10 +596,15 @@ private fun AuthenticatedMarketplaceApp(
                                 similarProducts = similar,
                                 wishlistIds = uiState.wishlistIds,
                                 isSellerBlocked = uiState.isUserBlocked(product.seller.id),
+                                language = uiState.settings.language,
+                                dynamicSubcategories = uiState.dynamicSubcategories,
                                 onBack = { navController.popBackStack() },
                                 onToggleWishlist = viewModel::toggleWishlist,
                                 onProductClick = { id ->
                                     navController.navigate(Routes.productDetail(id))
+                                },
+                                onEditClick = { id ->
+                                    navController.navigate(Routes.editListing(id))
                                 },
                                 onChatClick = { item ->
                                     viewModel.startOrOpenChat(item) { convId ->
@@ -516,6 +623,7 @@ private fun AuthenticatedMarketplaceApp(
                                 },
                                 onReportClick = {
                                     initialReportCategory = ProblemReportCategory.COMPLAINT
+                                    reportListingId = product.id
                                     navController.navigate(SettingsRoutes.REPORT_PROBLEM)
                                 },
                             )
@@ -526,7 +634,7 @@ private fun AuthenticatedMarketplaceApp(
                         route = Routes.CHAT_ROOM,
                         arguments = listOf(navArgument("conversationId") { type = NavType.StringType }),
                     ) { entry ->
-                        val convId = entry.arguments?.getString("conversationId").orEmpty()
+                        val convId = Uri.decode(entry.arguments?.getString("conversationId").orEmpty())
                         val conv = uiState.conversations.find { it.id == convId }
                             ?: uiState.activeConversation?.takeIf { it.id == convId }
                         val blockedToast = stringResource(R.string.blocked_blocked_toast)
@@ -662,6 +770,7 @@ private fun AuthenticatedMarketplaceApp(
                             onBack = { navController.popBackStack() },
                             onOpenReportProblem = { cat ->
                                 initialReportCategory = cat
+                                reportListingId = null
                                 navController.navigate(SettingsRoutes.REPORT_PROBLEM)
                             },
                         )
@@ -684,6 +793,7 @@ private fun AuthenticatedMarketplaceApp(
                             onSetListingStatus = viewModel::setListingStatus,
                             onDeleteListing = viewModel::deleteListing,
                             onToggleWishlist = viewModel::toggleWishlist,
+                            onEditListing = { id -> navController.navigate(Routes.editListing(id)) },
                         )
                     }
 
@@ -746,7 +856,11 @@ private fun AuthenticatedMarketplaceApp(
                         ReportProblemScreen(
                             uiState = uiState,
                             initialCategory = initialReportCategory,
-                            onBack = { navController.popBackStack() },
+                            listingId = reportListingId,
+                            onBack = {
+                                reportListingId = null
+                                navController.popBackStack()
+                            },
                             onLoadReports = viewModel::loadProblemReports,
                             onSubmit = { category, description, screenshotUri, onDone ->
                                 viewModel.submitProblemReport(
@@ -755,10 +869,68 @@ private fun AuthenticatedMarketplaceApp(
                                     description = description,
                                     screenshotUri = screenshotUri,
                                     successMessage = submittedMsg,
-                                    onSubmitted = onDone,
+                                    listingId = reportListingId,
+                                    onSubmitted = {
+                                        reportListingId = null
+                                        onDone()
+                                    },
                                 )
                             },
                         )
+                    }
+
+                    composable(SettingsRoutes.MONETIZATION) {
+                        val savedToast = stringResource(R.string.monetize_request_saved)
+                        MonetizationHubScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onLoadData = viewModel::loadMonetizationData,
+                            onRequestFeatured = { listingId, plan ->
+                                viewModel.requestFeaturedPlan(listingId, plan, savedToast)
+                            },
+                            onRequestMembership = { plan ->
+                                viewModel.requestMembershipPlan(plan, savedToast)
+                            },
+                            onSubmitVerification = { biz, note, onDone ->
+                                viewModel.submitVerification(biz, note, savedToast, onDone)
+                            },
+                            onSubmitLocalAd = { biz, headline, desc, city, phone, url, placement, onDone ->
+                                viewModel.submitLocalAd(
+                                    businessName = biz,
+                                    headline = headline,
+                                    description = desc,
+                                    city = city,
+                                    phone = phone,
+                                    targetUrl = url,
+                                    placement = placement,
+                                    successMsg = savedToast,
+                                    onDone = onDone,
+                                )
+                            },
+                        )
+                    }
+
+                    if (uiState.currentUser.isAdmin) {
+                        composable(SettingsRoutes.ADMIN_PANEL) {
+                            val adminVm: AdminViewModel = viewModel(
+                                key = "admin_${session.userId}",
+                                factory = viewModelFactory {
+                                    initializer {
+                                        AdminViewModel(
+                                            adminRepository = AdminRepository(viewModel.mainRepository),
+                                            isAdmin = uiState.currentUser.isAdmin,
+                                            onGlobalDataChanged = { viewModel.refreshAll(initial = false) },
+                                        )
+                                    }
+                                },
+                            )
+                            AdminPanelScreen(
+                                adminViewModel = adminVm,
+                                marketplaceUiState = uiState,
+                                onBack = { navController.popBackStack() },
+                                onShowMessage = viewModel::showMessage,
+                            )
+                        }
                     }
                 }
             }

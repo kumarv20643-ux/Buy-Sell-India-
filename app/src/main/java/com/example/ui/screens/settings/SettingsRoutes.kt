@@ -16,4 +16,6 @@ object SettingsRoutes {
     const val BLOCKED_USERS = "settings_blocked_users"
     const val CONTACT_PREFS = "settings_contact_prefs"
     const val REPORT_PROBLEM = "settings_report_problem"
+    const val MONETIZATION = "settings_monetization"
+    const val ADMIN_PANEL = "admin_panel"
 }

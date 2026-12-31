@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -62,8 +63,11 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.MarketplaceCategory
 import com.example.model.Product
+import com.example.ui.components.AdBannerCard
+import com.example.ui.components.CategoryPickerSheet
 import com.example.ui.components.CityPickerSheet
 import com.example.ui.components.FeaturedProductCard
+import com.example.ui.components.LocalBusinessAdCard
 import com.example.ui.components.ProductGridCard
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.RoyalBlue
@@ -84,6 +88,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     var showCitySheet by remember { mutableStateOf(false) }
+    var showAllCategoriesSheet by remember { mutableStateOf(false) }
 
     val latestRows = remember(uiState.latestProducts) {
         uiState.latestProducts.chunked(2)
@@ -263,6 +268,37 @@ fun HomeScreen(
             }
         }
 
+        // Offline indicator banner
+        if (!uiState.isOnline) {
+            item {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CloudOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.offline_banner),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+        }
+
         // Hero Banner
         item {
             HeroBannerCard(
@@ -272,13 +308,13 @@ fun HomeScreen(
             )
         }
 
-        // Product Categories
+        // Product Categories (all 22 + searchable picker sheet)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
                     title = stringResource(R.string.home_categories_title),
                     actionLabel = stringResource(R.string.home_see_all),
-                    onAction = { onSeeAllClick(MarketplaceCategory.ALL) },
+                    onAction = { showAllCategoriesSheet = true },
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
 
@@ -295,6 +331,22 @@ fun HomeScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // Policy-compliant AdMob banner in feed whitespace
+        item {
+            AdBannerCard(
+                adsEnabled = uiState.featureFlags.adsEnabled,
+                isOnline = uiState.isOnline,
+            )
+        }
+
+        // Approved Local Business Ad if present
+        val homeLocalAd = uiState.localAds.firstOrNull { it.placement == "HOME_FEED" || it.placement.isBlank() }
+        if (homeLocalAd != null) {
+            item {
+                LocalBusinessAdCard(ad = homeLocalAd)
             }
         }
 
@@ -458,6 +510,16 @@ fun HomeScreen(
             selectedCity = uiState.selectedCity,
             onCitySelected = onCitySelected,
             onDismiss = { showCitySheet = false },
+        )
+    }
+
+    if (showAllCategoriesSheet) {
+        CategoryPickerSheet(
+            categories = MarketplaceCategory.entries.filter { it != MarketplaceCategory.ALL },
+            selectedCategory = uiState.selectedHomeCategory,
+            includeAllOption = true,
+            onSelect = { onCategorySelected(it) },
+            onDismiss = { showAllCategoriesSheet = false },
         )
     }
 }

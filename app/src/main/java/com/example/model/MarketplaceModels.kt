@@ -4,11 +4,26 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Agriculture
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Chair
 import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.ChildFriendly
+import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.ElectricBolt
+import androidx.compose.material.icons.outlined.Factory
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Handyman
+import androidx.compose.material.icons.outlined.HomeWork
+import androidx.compose.material.icons.outlined.Kitchen
+import androidx.compose.material.icons.outlined.Laptop
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PedalBike
+import androidx.compose.material.icons.outlined.Pets
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.TwoWheeler
 import androidx.compose.ui.graphics.Color
@@ -87,32 +102,70 @@ enum class MarketplaceCategory(
     val bgColor: Color,
 ) {
     ALL("all", "All", R.string.cat_all, Icons.Outlined.AutoAwesome, Color(0xFF0B4FD8), Color(0xFFEAF2FF)),
-    MOBILES("mobiles", "Mobiles", R.string.cat_mobiles, Icons.Outlined.Smartphone, Color(0xFF0B4FD8), Color(0xFFE7F0FF)),
-    VEHICLES("vehicles", "Vehicles", R.string.cat_vehicles, Icons.Outlined.TwoWheeler, Color(0xFF0F766E), Color(0xFFE6F7F5)),
+    MOBILE_TABLETS("mobile_tablets", "Mobile & Tablets", R.string.cat_mobile_tablets, Icons.Outlined.Smartphone, Color(0xFF0B4FD8), Color(0xFFE7F0FF)),
     ELECTRONICS("electronics", "Electronics", R.string.cat_electronics, Icons.Outlined.Devices, Color(0xFF2563EB), Color(0xFFEBF1FF)),
-    HOME("home", "Home & Living", R.string.cat_home, Icons.Outlined.Chair, Color(0xFFB45309), Color(0xFFFEF3E2)),
-    FASHION("fashion", "Fashion", R.string.cat_fashion, Icons.Outlined.Checkroom, Color(0xFFBE185D), Color(0xFFFCE7F3)),
-    APPLIANCES("appliances", "Appliances", R.string.cat_appliances, Icons.Outlined.ElectricBolt, Color(0xFF0369A1), Color(0xFFE0F2FE)),
-    BOOKS("books", "Books & Sports", R.string.cat_books, Icons.AutoMirrored.Outlined.MenuBook, Color(0xFF4338CA), Color(0xFFEEF2FF));
+    LAPTOP_COMPUTERS("laptop_computers", "Laptop & Computers", R.string.cat_laptop_computers, Icons.Outlined.Laptop, Color(0xFF1D4ED8), Color(0xFFE8EEFF)),
+    CARS("cars", "Cars", R.string.cat_cars, Icons.Outlined.DirectionsCar, Color(0xFF0F766E), Color(0xFFE6F7F5)),
+    BIKE_SCOOTER("bike_scooter", "Bike & Scooter", R.string.cat_bike_scooter, Icons.Outlined.TwoWheeler, Color(0xFF0D9488), Color(0xFFE4F8F6)),
+    CYCLE("cycle", "Cycle", R.string.cat_cycle, Icons.Outlined.PedalBike, Color(0xFF059669), Color(0xFFE6F7F0)),
+    HOME_FURNITURE("home_furniture", "Home & Furniture", R.string.cat_home_furniture, Icons.Outlined.Chair, Color(0xFFB45309), Color(0xFFFEF3E2)),
+    HOME_APPLIANCES("home_appliances", "Home Appliances", R.string.cat_home_appliances, Icons.Outlined.ElectricBolt, Color(0xFF0369A1), Color(0xFFE0F2FE)),
+    FASHION_CLOTHING("fashion_clothing", "Fashion & Clothing", R.string.cat_fashion_clothing, Icons.Outlined.Checkroom, Color(0xFFBE185D), Color(0xFFFCE7F3)),
+    BOOKS_EDUCATION("books_education", "Books & Education", R.string.cat_books_education, Icons.AutoMirrored.Outlined.MenuBook, Color(0xFF4338CA), Color(0xFFEEF2FF)),
+    SPORTS_FITNESS("sports_fitness", "Sports & Fitness", R.string.cat_sports_fitness, Icons.Outlined.FitnessCenter, Color(0xFFDC2626), Color(0xFFFEE2E2)),
+    AGRICULTURE_FARMING("agriculture_farming", "Agriculture & Farming", R.string.cat_agriculture_farming, Icons.Outlined.Agriculture, Color(0xFF15803D), Color(0xFFDCFCE7)),
+    ANIMALS_LIVESTOCK("animals_livestock", "Animals & Livestock", R.string.cat_animals_livestock, Icons.Outlined.Pets, Color(0xFF92400E), Color(0xFFFEF3C7)),
+    INDUSTRIAL_COMMERCIAL("industrial_commercial", "Industrial & Commercial", R.string.cat_industrial_commercial, Icons.Outlined.Factory, Color(0xFF334155), Color(0xFFE2E8F0)),
+    TOOLS_HARDWARE("tools_hardware", "Tools & Hardware", R.string.cat_tools_hardware, Icons.Outlined.Handyman, Color(0xFF475569), Color(0xFFF1F5F9)),
+    BABY_KIDS("baby_kids", "Baby & Kids Products", R.string.cat_baby_kids, Icons.Outlined.ChildFriendly, Color(0xFFDB2777), Color(0xFFFCE7F3)),
+    MUSICAL_INSTRUMENTS("musical_instruments", "Musical Instruments", R.string.cat_musical_instruments, Icons.Outlined.MusicNote, Color(0xFF7C3AED), Color(0xFFEDE9FE)),
+    KITCHEN_DINING("kitchen_dining", "Kitchen & Dining", R.string.cat_kitchen_dining, Icons.Outlined.Kitchen, Color(0xFFC2410C), Color(0xFFFFEDD5)),
+    BUILDING_MATERIAL("building_material", "Building & Construction", R.string.cat_building_material, Icons.Outlined.Construction, Color(0xFF57534E), Color(0xFFE7E5E4)),
+    PROPERTY_REAL_ESTATE("property_real_estate", "Property & Real Estate", R.string.cat_property_real_estate, Icons.Outlined.HomeWork, Color(0xFF0E7490), Color(0xFFCFFAFE)),
+    SERVICES("services", "Services", R.string.cat_services, Icons.Outlined.Build, Color(0xFF4F46E5), Color(0xFFE0E7FF)),
+    OTHER_USED("other_used", "Other Used Items", R.string.cat_other_used, Icons.Outlined.Category, Color(0xFF64748B), Color(0xFFF1F5F9));
 
     companion object {
         val listingCategories: List<MarketplaceCategory>
             get() = entries.filter { it != ALL }
 
-        fun fromWire(raw: String?): MarketplaceCategory =
-            listingCategories.firstOrNull { it.name == raw } ?: MOBILES
+        fun fromWire(raw: String?): MarketplaceCategory {
+            val normalized = raw?.trim().orEmpty().uppercase(Locale.US)
+            return when (normalized) {
+                "MOBILES", "MOBILE_TABLETS" -> MOBILE_TABLETS
+                "VEHICLES", "CARS" -> CARS
+                "ELECTRONICS" -> ELECTRONICS
+                "HOME", "HOME_FURNITURE" -> HOME_FURNITURE
+                "FASHION", "FASHION_CLOTHING" -> FASHION_CLOTHING
+                "APPLIANCES", "HOME_APPLIANCES" -> HOME_APPLIANCES
+                "BOOKS", "BOOKS_EDUCATION" -> BOOKS_EDUCATION
+                else -> listingCategories.firstOrNull {
+                    it.name == normalized || it.id.equals(raw, ignoreCase = true)
+                } ?: OTHER_USED
+            }
+        }
     }
 }
 
 enum class ItemCondition(val label: String, @StringRes val labelRes: Int) {
-    BRAND_NEW("Brand New", R.string.cond_brand_new),
     LIKE_NEW("Like New", R.string.cond_like_new),
-    GENTLY_USED("Gently Used", R.string.cond_gently_used),
-    REFURBISHED("Refurbished", R.string.cond_refurbished);
+    EXCELLENT("Excellent", R.string.cond_excellent),
+    GOOD("Good", R.string.cond_good),
+    FAIR("Fair", R.string.cond_fair),
+    FOR_PARTS("For Parts/Repair", R.string.cond_for_parts);
 
     companion object {
-        fun fromWire(raw: String?): ItemCondition =
-            entries.firstOrNull { it.name == raw } ?: LIKE_NEW
+        fun fromWire(raw: String?): ItemCondition {
+            val normalized = raw?.trim().orEmpty().uppercase(Locale.US)
+            return when (normalized) {
+                "BRAND_NEW", "LIKE_NEW" -> LIKE_NEW
+                "REFURBISHED", "EXCELLENT" -> EXCELLENT
+                "GENTLY_USED", "GOOD" -> GOOD
+                "FAIR" -> FAIR
+                "FOR_PARTS", "FOR_PARTS_REPAIR" -> FOR_PARTS
+                else -> GOOD
+            }
+        }
     }
 }
 
@@ -306,9 +359,15 @@ data class Product(
     val priceInr: Long,
     val originalPriceInr: Long? = null,
     val category: MarketplaceCategory,
+    val subcategoryId: String = "",
     val condition: ItemCondition,
     val city: String,
     val locality: String,
+    val state: String = "",
+    val district: String = "",
+    val village: String = "",
+    val pinCode: String = "",
+    val fullAddress: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null,
     val distanceKm: Double? = null,
@@ -316,9 +375,12 @@ data class Product(
     val postedTimestamp: Long,
     val description: String,
     val brand: String,
+    val model: String = "",
     val warrantyInfo: String,
     val imageUrl: String? = null,
     val isFeatured: Boolean = false,
+    val featuredPlan: String? = null,
+    val featuredUntil: String? = null,
     val isNegotiable: Boolean = true,
     val status: ProductStatus = ProductStatus.ACTIVE,
     val isOwnerListing: Boolean = false,
@@ -394,7 +456,16 @@ data class UserProfile(
     val createdAt: String = "",
     val avatarUrl: String? = null,
     val isVerified: Boolean = true,
+    val role: String = "USER",
+    val isBanned: Boolean = false,
+    val isVerifiedSeller: Boolean = false,
+    val verificationStatus: String = "NONE",
+    val membershipTier: String = "FREE",
+    val membershipExpiresAt: String? = null,
 ) {
+    val isAdmin: Boolean
+        get() = role.equals("ADMIN", ignoreCase = true) && !isBanned
+
     val initials: String
         get() = name.trim()
             .split(" ")

@@ -767,3 +767,399 @@ $$;
 
 revoke all on function public.delete_my_account() from public;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- =============================================================================
+-- FINAL MASTER UPDATE: Additive & Idempotent Schema Upgrade (Preserves All Data)
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 16. PROFILE ROLES, VERIFICATION, MEMBERSHIP & ANTI-ESCALATION GUARD
+-- -----------------------------------------------------------------------------
+alter table public.profiles
+  add column if not exists role text not null default 'USER' check (role in ('USER','ADMIN')),
+  add column if not exists is_banned boolean not null default false,
+  add column if not exists is_verified_seller boolean not null default false,
+  add column if not exists verification_status text not null default 'NONE'
+    check (verification_status in ('NONE','PENDING','VERIFIED','REJECTED')),
+  add column if not exists membership_tier text not null default 'FREE'
+    check (membership_tier in ('FREE','PREMIUM_MONTHLY','PREMIUM_6M','PREMIUM_YEARLY')),
+  add column if not exists membership_expires_at timestamptz;
+
+create or replace function public.is_admin(uid uuid default auth.uid())
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = uid and p.role = 'ADMIN' and p.is_banned = false
+  );
+$$;
+
+grant execute on function public.is_admin(uuid) to authenticated;
+
+-- Prevent ordinary users from self-promoting role, verified badge, ban state, or membership tier
+create or replace function public.guard_profile_privileged_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null and not public.is_admin(auth.uid()) then
+    if new.role is distinct from old.role
+       or new.is_banned is distinct from old.is_banned
+       or new.is_verified_seller is distinct from old.is_verified_seller
+       or new.verification_status is distinct from old.verification_status
+       or new.membership_tier is distinct from old.membership_tier
+       or new.membership_expires_at is distinct from old.membership_expires_at then
+      raise exception 'Only administrators may update role, verification, ban, or membership fields.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_profile_privileged on public.profiles;
+create trigger trg_guard_profile_privileged
+  before update on public.profiles
+  for each row execute function public.guard_profile_privileged_columns();
+
+drop policy if exists "profiles_select_admin" on public.profiles;
+create policy "profiles_select_admin"
+  on public.profiles for select
+  to authenticated
+  using (public.is_admin(auth.uid()));
+
+drop policy if exists "profiles_update_admin" on public.profiles;
+create policy "profiles_update_admin"
+  on public.profiles for update
+  to authenticated
+  using (public.is_admin(auth.uid()))
+  with check (public.is_admin(auth.uid()));
+
+-- -----------------------------------------------------------------------------
+-- 17. PRODUCTS: Extended Details, 22 Categories, 5 Conditions & Featured Fields
+-- -----------------------------------------------------------------------------
+alter table public.products
+  add column if not exists category_id text not null default 'mobile_tablets',
+  add column if not exists subcategory_id text not null default '',
+  add column if not exists model text not null default '' check (char_length(model) <= 80),
+  add column if not exists state text not null default '' check (char_length(state) <= 60),
+  add column if not exists district text not null default '' check (char_length(district) <= 60),
+  add column if not exists village text not null default '' check (char_length(village) <= 80),
+  add column if not exists pin_code text not null default '' check (char_length(pin_code) <= 10),
+  add column if not exists full_address text not null default '' check (char_length(full_address) <= 240),
+  add column if not exists featured_plan text,
+  add column if not exists featured_until timestamptz;
+
+-- Widen category check constraint to accept all 22 categories + legacy keys
+alter table public.products drop constraint if exists products_category_check;
+alter table public.products
+  add constraint products_category_check check (
+    category in (
+      'MOBILE_TABLETS','ELECTRONICS','LAPTOP_COMPUTERS','CARS','BIKE_SCOOTER','CYCLE',
+      'HOME_FURNITURE','HOME_APPLIANCES','FASHION_CLOTHING','BOOKS_EDUCATION',
+      'SPORTS_FITNESS','AGRICULTURE_FARMING','ANIMALS_LIVESTOCK','INDUSTRIAL_COMMERCIAL',
+      'TOOLS_HARDWARE','BABY_KIDS','MUSICAL_INSTRUMENTS','KITCHEN_DINING',
+      'BUILDING_MATERIAL','PROPERTY_REAL_ESTATE','SERVICES','OTHER_USED',
+      -- Legacy keys kept compatible so old rows never break
+      'MOBILES','VEHICLES','HOME','FASHION','APPLIANCES','BOOKS'
+    )
+  );
+
+-- Widen condition check constraint to accept all 5 new conditions + legacy values
+alter table public.products drop constraint if exists products_condition_check;
+alter table public.products
+  add constraint products_condition_check check (
+    condition in (
+      'LIKE_NEW','EXCELLENT','GOOD','FAIR','FOR_PARTS',
+      'BRAND_NEW','GENTLY_USED','REFURBISHED'
+    )
+  );
+
+-- Backfill category_id cleanly for existing legacy rows
+update public.products
+set category_id = case category
+  when 'MOBILES' then 'mobile_tablets'
+  when 'VEHICLES' then 'cars'
+  when 'ELECTRONICS' then 'electronics'
+  when 'HOME' then 'home_furniture'
+  when 'FASHION' then 'fashion_clothing'
+  when 'APPLIANCES' then 'home_appliances'
+  when 'BOOKS' then 'books_education'
+  else category_id
+end
+where category_id = 'mobile_tablets' and category in ('VEHICLES','ELECTRONICS','HOME','FASHION','APPLIANCES','BOOKS');
+
+create index if not exists idx_products_category_sub on public.products (category_id, subcategory_id);
+create index if not exists idx_products_location_pin on public.products (state, district, pin_code);
+
+drop policy if exists "products_select_admin" on public.products;
+create policy "products_select_admin"
+  on public.products for select
+  to authenticated
+  using (public.is_admin(auth.uid()));
+
+drop policy if exists "products_update_admin" on public.products;
+create policy "products_update_admin"
+  on public.products for update
+  to authenticated
+  using (public.is_admin(auth.uid()))
+  with check (public.is_admin(auth.uid()));
+
+drop policy if exists "products_delete_admin" on public.products;
+create policy "products_delete_admin"
+  on public.products for delete
+  to authenticated
+  using (public.is_admin(auth.uid()));
+
+-- -----------------------------------------------------------------------------
+-- 18. CATEGORIES (22 Main Categories) & SUBCATEGORIES (Admin-Manageable)
+-- -----------------------------------------------------------------------------
+create table if not exists public.categories (
+  id text primary key check (char_length(id) between 2 and 60),
+  name_en text not null check (char_length(name_en) between 2 and 80),
+  name_hi text not null check (char_length(name_hi) between 2 and 80),
+  icon_key text not null default 'category',
+  sort_order integer not null default 100,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.subcategories (
+  id text primary key check (char_length(id) between 2 and 80),
+  category_id text not null references public.categories(id) on delete cascade,
+  name_en text not null check (char_length(name_en) between 2 and 80),
+  name_hi text not null check (char_length(name_hi) between 2 and 80),
+  sort_order integer not null default 100,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+alter table public.categories enable row level security;
+alter table public.subcategories enable row level security;
+
+drop policy if exists "categories_read_all" on public.categories;
+create policy "categories_read_all"
+  on public.categories for select to authenticated using (true);
+
+drop policy if exists "categories_write_admin" on public.categories;
+create policy "categories_write_admin"
+  on public.categories for all to authenticated
+  using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+
+drop policy if exists "subcategories_read_all" on public.subcategories;
+create policy "subcategories_read_all"
+  on public.subcategories for select to authenticated using (true);
+
+drop policy if exists "subcategories_write_admin" on public.subcategories;
+create policy "subcategories_write_admin"
+  on public.subcategories for all to authenticated
+  using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+
+-- Seed 22 Main Categories idempotently
+insert into public.categories (id, name_en, name_hi, icon_key, sort_order) values
+  ('mobile_tablets', 'Mobile & Tablets', 'मोबाइल और टैबलेट', 'smartphone', 1),
+  ('electronics', 'Electronics', 'इलेक्ट्रॉनिक्स', 'devices', 2),
+  ('laptop_computers', 'Laptop & Computers', 'लैपटॉप और कंप्यूटर', 'laptop', 3),
+  ('cars', 'Cars', 'कारें', 'directions_car', 4),
+  ('bike_scooter', 'Bike & Scooter', 'बाइक और स्कूटर', 'two_wheeler', 5),
+  ('cycle', 'Cycle', 'साइकिल', 'pedal_bike', 6),
+  ('home_furniture', 'Home & Furniture', 'घर और फर्नीचर', 'chair', 7),
+  ('home_appliances', 'Home Appliances', 'घरेलू उपकरण', 'electric_bolt', 8),
+  ('fashion_clothing', 'Fashion & Clothing', 'फैशन और कपड़े', 'checkroom', 9),
+  ('books_education', 'Books & Education', 'किताबें और शिक्षा', 'menu_book', 10),
+  ('sports_fitness', 'Sports & Fitness', 'खेल और फिटनेस', 'fitness_center', 11),
+  ('agriculture_farming', 'Agriculture & Farming', 'कृषि और खेती', 'agriculture', 12),
+  ('animals_livestock', 'Animals & Livestock', 'पशु और मवेशी', 'pets', 13),
+  ('industrial_commercial', 'Industrial & Commercial', 'औद्योगिक उपकरण', 'factory', 14),
+  ('tools_hardware', 'Tools & Hardware', 'औजार और हार्डवेयर', 'handyman', 15),
+  ('baby_kids', 'Baby & Kids Products', 'बेबी और बच्चों का सामान', 'child_friendly', 16),
+  ('musical_instruments', 'Musical Instruments', 'वाद्य यंत्र', 'music_note', 17),
+  ('kitchen_dining', 'Kitchen & Dining', 'रसोई और डाइनिंग', 'kitchen', 18),
+  ('building_material', 'Building & Construction', 'निर्माण सामग्री', 'construction', 19),
+  ('property_real_estate', 'Property & Real Estate', 'प्रॉपर्टी और रियल एस्टेट', 'home_work', 20),
+  ('services', 'Services', 'सेवाएं', 'build', 21),
+  ('other_used', 'Other Used Items', 'अन्य पुराना सामान', 'category', 22)
+on conflict (id) do update set
+  name_en = excluded.name_en,
+  name_hi = excluded.name_hi,
+  sort_order = excluded.sort_order;
+
+-- -----------------------------------------------------------------------------
+-- 19. MONETIZATION: Orders, Refunds, Verification Requests & Local Business Ads
+-- NOTE: Client CANNOT set monetization_orders.status = 'PAID'. Only a verified
+-- server-side payment webhook (or admin reconciliation) may mark orders PAID.
+-- -----------------------------------------------------------------------------
+create table if not exists public.monetization_orders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  listing_id uuid references public.products(id) on delete set null,
+  order_type text not null check (order_type in ('FEATURED','MEMBERSHIP','LOCAL_AD')),
+  plan_code text not null check (char_length(plan_code) between 2 and 40),
+  amount_inr integer not null check (amount_inr between 1 and 500000),
+  status text not null default 'PENDING_GATEWAY'
+    check (status in ('PENDING_GATEWAY','PAID','FAILED','REFUND_REQUESTED','REFUNDED')),
+  gateway_ref text not null default '' check (char_length(gateway_ref) <= 120),
+  notes text not null default '' check (char_length(notes) <= 300),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_monetization_orders_updated on public.monetization_orders;
+create trigger trg_monetization_orders_updated
+  before update on public.monetization_orders
+  for each row execute function public.set_updated_at();
+
+alter table public.monetization_orders enable row level security;
+
+drop policy if exists "monetization_orders_select_own_or_admin" on public.monetization_orders;
+create policy "monetization_orders_select_own_or_admin"
+  on public.monetization_orders for select to authenticated
+  using (auth.uid() = user_id or public.is_admin(auth.uid()));
+
+drop policy if exists "monetization_orders_insert_pending" on public.monetization_orders;
+create policy "monetization_orders_insert_pending"
+  on public.monetization_orders for insert to authenticated
+  with check (auth.uid() = user_id and status = 'PENDING_GATEWAY' and gateway_ref = '');
+
+drop policy if exists "monetization_orders_admin_update" on public.monetization_orders;
+create policy "monetization_orders_admin_update"
+  on public.monetization_orders for update to authenticated
+  using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+
+create table if not exists public.verification_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  business_name text not null default '' check (char_length(business_name) <= 100),
+  document_note text not null default '' check (char_length(document_note) <= 400),
+  status text not null default 'PENDING' check (status in ('PENDING','VERIFIED','REJECTED')),
+  admin_note text not null default '' check (char_length(admin_note) <= 300),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.verification_requests enable row level security;
+
+drop policy if exists "verification_req_select_own_or_admin" on public.verification_requests;
+create policy "verification_req_select_own_or_admin"
+  on public.verification_requests for select to authenticated
+  using (auth.uid() = user_id or public.is_admin(auth.uid()));
+
+drop policy if exists "verification_req_insert_own" on public.verification_requests;
+create policy "verification_req_insert_own"
+  on public.verification_requests for insert to authenticated
+  with check (auth.uid() = user_id and status = 'PENDING');
+
+drop policy if exists "verification_req_admin_update" on public.verification_requests;
+create policy "verification_req_admin_update"
+  on public.verification_requests for update to authenticated
+  using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+
+create table if not exists public.local_business_ads (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid references auth.users(id) on delete set null,
+  business_name text not null check (char_length(business_name) between 2 and 100),
+  headline text not null check (char_length(headline) between 4 and 120),
+  description text not null default '' check (char_length(description) <= 400),
+  city text not null default 'All India' check (char_length(city) <= 60),
+  contact_phone text not null default '' check (char_length(contact_phone) <= 20),
+  target_url text check (target_url is null or target_url ~ '^https://'),
+  placement text not null default 'HOME_FEED' check (placement in ('HOME_FEED','SEARCH_FEED')),
+  status text not null default 'PENDING' check (status in ('PENDING','ACTIVE','PAUSED','REJECTED')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.local_business_ads enable row level security;
+
+drop policy if exists "local_ads_select_active_own_admin" on public.local_business_ads;
+create policy "local_ads_select_active_own_admin"
+  on public.local_business_ads for select to authenticated
+  using (status = 'ACTIVE' or owner_id = auth.uid() or public.is_admin(auth.uid()));
+
+drop policy if exists "local_ads_insert_pending" on public.local_business_ads;
+create policy "local_ads_insert_pending"
+  on public.local_business_ads for insert to authenticated
+  with check (owner_id = auth.uid() and status = 'PENDING');
+
+drop policy if exists "local_ads_admin_update" on public.local_business_ads;
+create policy "local_ads_admin_update"
+  on public.local_business_ads for update to authenticated
+  using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+
+drop policy if exists "local_ads_admin_delete" on public.local_business_ads;
+create policy "local_ads_admin_delete"
+  on public.local_business_ads for delete to authenticated
+  using (public.is_admin(auth.uid()));
+
+-- -----------------------------------------------------------------------------
+-- 20. PROBLEM REPORTS: Add listing_id & Admin Moderation Policies
+-- -----------------------------------------------------------------------------
+alter table public.problem_reports
+  add column if not exists listing_id uuid references public.products(id) on delete set null;
+
+drop policy if exists "problem_reports_select_admin" on public.problem_reports;
+create policy "problem_reports_select_admin"
+  on public.problem_reports for select to authenticated
+  using (public.is_admin(auth.uid()));
+
+drop policy if exists "problem_reports_update_admin" on public.problem_reports;
+create policy "problem_reports_update_admin"
+  on public.problem_reports for update to authenticated
+  using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+
+drop policy if exists "blocked_users_select_admin" on public.blocked_users;
+create policy "blocked_users_select_admin"
+  on public.blocked_users for select to authenticated
+  using (public.is_admin(auth.uid()));
+
+drop policy if exists "app_config_write_admin" on public.app_config;
+create policy "app_config_write_admin"
+  on public.app_config for all to authenticated
+  using (public.is_admin(auth.uid())) with check (public.is_admin(auth.uid()));
+
+-- Default safe monetization feature flags (do not overwrite existing admin values)
+insert into public.app_config (key, value) values
+  ('ads_enabled', 'true'),
+  ('transaction_commission_enabled', 'false'),
+  ('payment_gateway_configured', 'false')
+on conflict (key) do nothing;
+
+-- -----------------------------------------------------------------------------
+-- 21. ADMIN DASHBOARD STATS RPC (Strictly Admin-Gated)
+-- -----------------------------------------------------------------------------
+create or replace function public.admin_dashboard_stats()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin(auth.uid()) then
+    raise exception 'Admin access required.';
+  end if;
+
+  return jsonb_build_object(
+    'total_users', (select count(*) from public.profiles),
+    'total_products', (select count(*) from public.products),
+    'active_products', (select count(*) from public.products where status = 'ACTIVE'),
+    'sold_products', (select count(*) from public.products where status = 'SOLD'),
+    'reported_items', (select count(*) from public.problem_reports where status <> 'RESOLVED'),
+    'pending_verifications', (select count(*) from public.verification_requests where status = 'PENDING'),
+    'pending_ads', (select count(*) from public.local_business_ads where status = 'PENDING'),
+    'pending_orders', (select count(*) from public.monetization_orders where status in ('PENDING_GATEWAY','REFUND_REQUESTED'))
+  );
+end;
+$$;
+
+revoke all on function public.admin_dashboard_stats() from public;
+grant execute on function public.admin_dashboard_stats() to authenticated;
+
+-- NOTE: To grant admin access to YOUR verified account, run this manually inside
+-- Supabase Dashboard -> SQL Editor (never hardcode admin credentials in the app):
+-- update public.profiles set role = 'ADMIN' where id = '<YOUR_AUTH_USER_UUID>';
+

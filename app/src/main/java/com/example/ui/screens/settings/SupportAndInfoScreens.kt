@@ -24,6 +24,8 @@ import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -59,13 +61,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.BuildConfig
+import com.example.CrashDiagnostics
 import com.example.R
 import com.example.model.ProblemReportCategory
 import com.example.viewmodel.MarketplaceUiState
@@ -346,11 +352,12 @@ fun AboutAppScreen(
         }
     }
 
-    if (activeDialog != null) {
+    val dialogPair = activeDialog
+    if (dialogPair != null) {
         AlertDialog(
             onDismissRequest = { activeDialog = null },
-            title = { Text(stringResource(activeDialog!!.first)) },
-            text = { Text(stringResource(activeDialog!!.second)) },
+            title = { Text(stringResource(dialogPair.first)) },
+            text = { Text(stringResource(dialogPair.second)) },
             confirmButton = {
                 TextButton(onClick = { activeDialog = null }) {
                     Text(stringResource(R.string.common_close))
@@ -474,14 +481,18 @@ private fun VersionInfoRow(label: String, value: String) {
 fun ReportProblemScreen(
     uiState: MarketplaceUiState,
     initialCategory: ProblemReportCategory = ProblemReportCategory.APP_BUG,
+    listingId: String? = null,
     onBack: () -> Unit,
     onLoadReports: () -> Unit,
     onSubmit: (category: ProblemReportCategory, description: String, screenshotUri: Uri?, onDone: () -> Unit) -> Unit,
 ) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     var category by remember(initialCategory) { mutableStateOf(initialCategory) }
     var description by remember { mutableStateOf("") }
     var screenshotUri by remember { mutableStateOf<Uri?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
+    var lastCrash by remember { mutableStateOf(CrashDiagnostics.readLastCrash(context)) }
     val minCharsMsg = stringResource(R.string.report_min_chars)
 
     LaunchedEffect(Unit) { onLoadReports() }
@@ -496,6 +507,79 @@ fun ReportProblemScreen(
         title = stringResource(R.string.settings_report_problem_title),
         onBack = onBack,
     ) {
+        if (!listingId.isNullOrBlank()) {
+            SettingsInfoBanner(
+                icon = Icons.Outlined.ReportProblem,
+                text = stringResource(R.string.report_listing_badge, listingId),
+            )
+        }
+
+        // Local Crash Diagnostics card
+        val crashText = lastCrash
+        if (!crashText.isNullOrBlank()) {
+            SettingsCategoryHeader(stringResource(R.string.crash_diag_title))
+            SettingsGroupCard {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.crash_diag_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = crashText.take(400),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                category = ProblemReportCategory.APP_BUG
+                                description = "Crash Log:\n${crashText.take(1200)}"
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("crash_attach_button"),
+                        ) {
+                            Text(stringResource(R.string.crash_diag_attach), maxLines = 1)
+                        }
+                        IconButton(
+                            onClick = {
+                                clipboardManager.setText(AnnotatedString(crashText))
+                            },
+                            modifier = Modifier.testTag("crash_copy_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = stringResource(R.string.crash_diag_copy),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                CrashDiagnostics.clearLastCrash(context)
+                                lastCrash = null
+                            },
+                            modifier = Modifier.testTag("crash_clear_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = stringResource(R.string.crash_diag_clear),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         SettingsCategoryHeader(stringResource(R.string.report_category_header))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -522,9 +606,10 @@ fun ReportProblemScreen(
                 .fillMaxWidth()
                 .testTag("report_description_input"),
         )
-        if (localError != null) {
+        val errMsg = localError
+        if (errMsg != null) {
             Text(
-                text = localError!!,
+                text = errMsg,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )

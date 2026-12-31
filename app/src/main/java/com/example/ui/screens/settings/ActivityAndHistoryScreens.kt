@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.AlertDialog
@@ -62,6 +63,7 @@ fun MyActivityScreen(
     onSetListingStatus: (String, ProductStatus) -> Unit,
     onDeleteListing: (String) -> Unit,
     onToggleWishlist: (Product) -> Unit,
+    onEditListing: (String) -> Unit = {},
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var deleteCandidateId by remember { mutableStateOf<String?>(null) }
@@ -202,6 +204,16 @@ fun MyActivityScreen(
                                     }
                                 }
                                 IconButton(
+                                    onClick = { onEditListing(product.id) },
+                                    modifier = Modifier.testTag("activity_edit_${product.id}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = stringResource(R.string.common_edit),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                IconButton(
                                     onClick = { deleteCandidateId = product.id },
                                     modifier = Modifier.testTag("activity_delete_${product.id}"),
                                 ) {
@@ -226,7 +238,8 @@ fun MyActivityScreen(
         }
     }
 
-    if (deleteCandidateId != null) {
+    val targetDeleteId = deleteCandidateId
+    if (targetDeleteId != null) {
         AlertDialog(
             onDismissRequest = { deleteCandidateId = null },
             title = { Text(stringResource(R.string.profile_delete_confirm_title)) },
@@ -234,9 +247,8 @@ fun MyActivityScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val id = deleteCandidateId!!
                         deleteCandidateId = null
-                        onDeleteListing(id)
+                        onDeleteListing(targetDeleteId)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 ) {
