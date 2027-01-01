@@ -653,4 +653,20 @@
     <string name="admin_flag_ads">Show AdMob Banner Ads</string>
     <string name="admin_flag_commission">Transaction Commission Flag</string>
     <string name="admin_flag_gateway">Payment Gateway Live</string>
+
+    <!-- Broadcast Product Notifications Inbox -->
+    <string name="notif_inbox_title">Notifications</string>
+    <string name="notif_feed_subtitle">Latest Marketplace Alerts</string>
+    <string name="notif_mark_all_read">Mark all read</string>
+    <string name="notif_preferences_desc">Notification preferences</string>
+    <string name="notif_empty_title">No notifications yet</string>
+    <string name="notif_empty_sub">Whenever someone posts a new product, it will appear here instantly.</string>
+    <string name="notif_badge_new_product">New Listing</string>
+    <string name="notif_badge_you_posted">You Posted</string>
+    <string name="notif_alert_banner_title">Turn on phone alerts</string>
+    <string name="notif_alert_banner_sub">Get instant alerts when a new product is listed.</string>
+    <string name="notif_allow_btn">Allow</string>
+    <string name="notif_channel_products_name">New Product Listings</string>
+    <string name="notif_channel_products_desc">Alerts whenever a user publishes a new product on Buy Sell India.</string>
+    <string name="notif_push_new_listing_title">New Listing: %1$s</string>
 </resources>

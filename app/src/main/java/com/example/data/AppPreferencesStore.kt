@@ -6,6 +6,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppLanguage
@@ -34,6 +35,8 @@ class AppPreferencesStore(private val context: Context) {
     private val settingsKey = stringPreferencesKey("user_settings_v1")
     private val searchHistoryKey = stringPreferencesKey("search_history_v1")
     private val recentlyViewedKey = stringPreferencesKey("recently_viewed_v1")
+    private val lastSeenNotifMsKey = longPreferencesKey("notif_last_seen_ms_v1")
+    private val lastAlertedNotifIdKey = stringPreferencesKey("notif_last_alerted_id_v1")
 
     val settingsFlow: Flow<UserSettings> = context.appPrefsDataStore.data
         .catch { emit(emptyPreferences()) }
@@ -98,6 +101,48 @@ class AppPreferencesStore(private val context: Context) {
             val encoded = encodeStringList(ids.take(40))
             context.appPrefsDataStore.edit { prefs ->
                 prefs[recentlyViewedKey] = encoded
+            }
+        } catch (_: Throwable) {
+            // Safe ignore
+        }
+    }
+
+    suspend fun loadLastSeenNotificationMs(): Long {
+        return try {
+            context.appPrefsDataStore.data
+                .catch { emit(emptyPreferences()) }
+                .map { it[lastSeenNotifMsKey] ?: 0L }
+                .first()
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    suspend fun saveLastSeenNotificationMs(timestampMs: Long) {
+        try {
+            context.appPrefsDataStore.edit { prefs ->
+                prefs[lastSeenNotifMsKey] = timestampMs
+            }
+        } catch (_: Throwable) {
+            // Safe ignore
+        }
+    }
+
+    suspend fun loadLastAlertedNotificationId(): String {
+        return try {
+            context.appPrefsDataStore.data
+                .catch { emit(emptyPreferences()) }
+                .map { it[lastAlertedNotifIdKey].orEmpty() }
+                .first()
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    suspend fun saveLastAlertedNotificationId(notificationId: String) {
+        try {
+            context.appPrefsDataStore.edit { prefs ->
+                prefs[lastAlertedNotifIdKey] = notificationId
             }
         } catch (_: Throwable) {
             // Safe ignore

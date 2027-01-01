@@ -176,11 +176,25 @@ fun HomeScreen(
                             onClick = onNotificationsClick,
                             modifier = Modifier.testTag("home_notifications_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Notifications,
-                                contentDescription = stringResource(R.string.cd_notifications),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
+                            BadgedBox(
+                                badge = {
+                                    val unread = uiState.unreadNotificationCount
+                                    if (unread > 0) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                            contentColor = Color.White,
+                                        ) {
+                                            Text(text = if (unread > 99) "99+" else unread.toString())
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Notifications,
+                                    contentDescription = stringResource(R.string.cd_notifications),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                         // Saved Wishlist Shortcut
                         IconButton(

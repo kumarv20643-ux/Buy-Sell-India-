@@ -6,6 +6,7 @@ object SettingsRoutes {
     const val LANGUAGE = "settings_language"
     const val APPEARANCE = "settings_appearance"
     const val NOTIFICATIONS = "settings_notifications"
+    const val NOTIFICATION_PREFS = "settings_notification_prefs"
     const val LOCATION = "settings_location"
     const val PRIVACY = "settings_privacy"
     const val HELP = "settings_help"

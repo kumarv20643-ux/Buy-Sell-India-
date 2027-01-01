@@ -8,16 +8,19 @@ import com.example.BuildConfig
 import com.example.data.AppPreferencesStore
 import com.example.data.LocationHelper
 import com.example.data.MonetizationRepository
+import com.example.data.NotificationsRepository
 import com.example.data.SettingsRepository
 import com.example.data.SupabaseAuthClient
 import com.example.data.SupabaseRepository
 import com.example.model.AppLanguage
+import com.example.model.AppNotification
 import com.example.model.AppUpdateInfo
 import com.example.model.AuthSession
 import com.example.model.BlockedUser
 import com.example.model.CategoryCatalog
 import com.example.model.ChatMessage
 import com.example.model.Conversation
+import com.example.model.NotificationFeedHelper
 import com.example.model.FeatureFlags
 import com.example.model.FeaturedPlan
 import com.example.model.ItemCondition
@@ -90,11 +93,15 @@ data class MarketplaceUiState(
     val myOrders: List<MonetizationOrderRecord> = emptyList(),
     val myVerifications: List<VerificationRequestRecord> = emptyList(),
     val myLocalAds: List<LocalBusinessAd> = emptyList(),
+    val notifications: List<AppNotification> = emptyList(),
+    val lastSeenNotificationMs: Long = 0L,
     val isOnline: Boolean = true,
     val currentUser: UserProfile,
 ) {
     val wishlistIds: Set<String> get() = savedIds
     val blockedUserIds: Set<String> get() = blockedUsers.map { it.userId }.toSet()
+    val unreadNotificationCount: Int
+        get() = NotificationFeedHelper.countUnread(notifications, lastSeenNotificationMs)
 
     val featuredProducts: List<Product>
         get() = products
@@ -194,10 +201,16 @@ class MarketplaceViewModel(
     initialSettings: UserSettings,
     private val onSessionUpdated: (AuthSession) -> Unit,
     private val onAccountDeleted: () -> Unit,
+    private val onNewNotificationAlert: (AppNotification) -> Unit = {},
 ) : ViewModel() {
 
     val mainRepository: SupabaseRepository get() = repository
     private val monetizationRepository = MonetizationRepository(repository)
+    private val notificationsRepository = NotificationsRepository(repository)
+    @Volatile
+    private var lastAlertedNotificationId: String = ""
+    @Volatile
+    private var hasSeededAlertCursor: Boolean = false
 
     private val _uiState = MutableStateFlow(
         MarketplaceUiState(
@@ -222,14 +235,17 @@ class MarketplaceViewModel(
         viewModelScope.launch {
             val cachedSearches = preferencesStore.loadSearchHistory()
             val cachedRecentIds = preferencesStore.loadRecentlyViewedIds()
+            val lastSeenMs = preferencesStore.loadLastSeenNotificationMs()
+            lastAlertedNotificationId = preferencesStore.loadLastAlertedNotificationId()
             _uiState.update {
                 it.copy(
                     recentSearches = cachedSearches,
                     recentlyViewedIds = cachedRecentIds,
+                    lastSeenNotificationMs = lastSeenMs,
                 )
             }
+            refreshAll(initial = true)
         }
-        refreshAll(initial = true)
     }
 
     fun refreshAll(initial: Boolean = false) {
@@ -253,6 +269,7 @@ class MarketplaceViewModel(
                 val configDef = async { settingsRepository.fetchAppConfigMap() }
                 val subcatsDef = async { repository.fetchDynamicSubcategories() }
                 val adsDef = async { repository.fetchActiveLocalAds() }
+                val notifsDef = async { notificationsRepository.fetchNotifications() }
 
                 val profileRes = profileDef.await()
                 val activeRes = activeDef.await()
@@ -267,6 +284,7 @@ class MarketplaceViewModel(
                 val configRes = configDef.await()
                 val subcatsRes = subcatsDef.await()
                 val adsRes = adsDef.await()
+                val notifsRes = notifsDef.await()
 
                 val firstError = listOf(activeRes, mineRes, savedRes, offersRes, chatsRes)
                     .firstOrNull { it.isFailure }
@@ -305,9 +323,13 @@ class MarketplaceViewModel(
                     paymentGatewayConfigured = cfg["payment_gateway_configured"]?.equals("true", ignoreCase = true) == true,
                 )
 
+                val latestActiveProducts = activeRes.getOrDefault(_uiState.value.products)
+                val resolvedNotifications = notifsRes.getOrNull()?.takeIf { it.isNotEmpty() }
+                    ?: NotificationFeedHelper.buildFromProducts(latestActiveProducts)
+
                 _uiState.update { state ->
                     val loc = state.userLocation
-                    val productsWithDistance = attachDistances(activeRes.getOrDefault(state.products), loc)
+                    val productsWithDistance = attachDistances(latestActiveProducts, loc)
                     val mineWithDistance = attachDistances(mineRes.getOrDefault(state.myListings), loc)
                     state.copy(
                         isLoading = false,
@@ -327,10 +349,12 @@ class MarketplaceViewModel(
                         featureFlags = flags,
                         dynamicSubcategories = subcatsRes.getOrDefault(state.dynamicSubcategories),
                         localAds = adsRes.getOrDefault(state.localAds),
+                        notifications = resolvedNotifications,
                         sessionExpiresAtEpochSec = repository.currentSession.expiresAtEpochSec,
                         errorMessage = firstError,
                     )
                 }
+                dispatchAlertForNewestIfNeeded(resolvedNotifications)
             }
         }
     }
@@ -1297,6 +1321,67 @@ class MarketplaceViewModel(
                 .onFailure { err ->
                     _uiState.update { it.copy(bannerMessage = err.localizedMessage ?: "Message failed to send.") }
                 }
+        }
+    }
+
+    fun pollNotifications() {
+        val state = _uiState.value
+        if (!state.isOnline || state.isLoading) return
+        viewModelScope.launch {
+            coroutineScope {
+                val notifsDef = async { notificationsRepository.fetchNotifications() }
+                val activeDef = async { repository.fetchActiveListings() }
+                val notifsRes = notifsDef.await()
+                val activeRes = activeDef.await()
+
+                val updatedProducts = activeRes.getOrNull()
+                val remoteNotifs = notifsRes.getOrNull()
+                val resolved = when {
+                    !remoteNotifs.isNullOrEmpty() -> remoteNotifs
+                    updatedProducts != null -> NotificationFeedHelper.buildFromProducts(updatedProducts)
+                    else -> _uiState.value.notifications
+                }
+
+                _uiState.update { current ->
+                    current.copy(
+                        products = if (updatedProducts != null) attachDistances(updatedProducts, current.userLocation) else current.products,
+                        notifications = resolved,
+                    )
+                }
+                dispatchAlertForNewestIfNeeded(resolved)
+            }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        val latestMs = maxOf(
+            NotificationFeedHelper.latestTimestamp(_uiState.value.notifications),
+            System.currentTimeMillis(),
+        )
+        _uiState.update { it.copy(lastSeenNotificationMs = latestMs) }
+        viewModelScope.launch {
+            preferencesStore.saveLastSeenNotificationMs(latestMs)
+        }
+    }
+
+    private suspend fun dispatchAlertForNewestIfNeeded(items: List<AppNotification>) {
+        val newest = items.maxByOrNull { it.createdTimestamp } ?: return
+        val previousId = lastAlertedNotificationId
+        if (!hasSeededAlertCursor && previousId.isBlank()) {
+            // Seed silently on very first install so old products never spam system alerts.
+            lastAlertedNotificationId = newest.id
+            hasSeededAlertCursor = true
+            preferencesStore.saveLastAlertedNotificationId(newest.id)
+            return
+        }
+        hasSeededAlertCursor = true
+        if (newest.id != previousId) {
+            lastAlertedNotificationId = newest.id
+            preferencesStore.saveLastAlertedNotificationId(newest.id)
+            val s = _uiState.value.settings
+            if (s.notificationsEnabled && s.notifProductUpdates) {
+                onNewNotificationAlert(newest)
+            }
         }
     }
 

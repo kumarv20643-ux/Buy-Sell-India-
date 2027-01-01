@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -53,10 +54,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.delay
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -71,6 +76,7 @@ import com.example.data.SettingsRepository
 import com.example.data.SupabaseAuthClient
 import com.example.data.SupabaseRepository
 import com.example.util.NetworkMonitor
+import com.example.util.SystemNotificationHelper
 import com.example.model.AppLanguage
 import com.example.model.AuthSession
 import com.example.model.NearbyRadiusOption
@@ -83,6 +89,7 @@ import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChatRoomScreen
 import com.example.ui.screens.ChatsListScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.NotificationsInboxScreen
 import com.example.ui.screens.ProductDetailScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SearchScreen
@@ -142,17 +149,52 @@ private val TopLevelTabs = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private var pendingProductId by mutableStateOf<String?>(null)
+    private var pendingOpenNotifications by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        SystemNotificationHelper.ensureChannel(applicationContext)
+        consumeNotificationIntent(intent)
         setContent {
-            AppAuthGate()
+            AppAuthGate(
+                pendingProductId = pendingProductId,
+                pendingOpenNotifications = pendingOpenNotifications,
+                onDeepLinkHandled = {
+                    pendingProductId = null
+                    pendingOpenNotifications = false
+                },
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeNotificationIntent(intent)
+    }
+
+    private fun consumeNotificationIntent(intent: Intent?) {
+        if (intent == null) return
+        val pid = intent.getStringExtra(SystemNotificationHelper.EXTRA_OPEN_PRODUCT_ID)
+        if (!pid.isNullOrBlank()) {
+            pendingProductId = pid
+            intent.removeExtra(SystemNotificationHelper.EXTRA_OPEN_PRODUCT_ID)
+        } else if (intent.getBooleanExtra(SystemNotificationHelper.EXTRA_OPEN_NOTIFICATIONS, false)) {
+            pendingOpenNotifications = true
+            intent.removeExtra(SystemNotificationHelper.EXTRA_OPEN_NOTIFICATIONS)
         }
     }
 }
 
 @Composable
-fun AppAuthGate(authViewModel: AuthViewModel = viewModel()) {
+fun AppAuthGate(
+    pendingProductId: String? = null,
+    pendingOpenNotifications: Boolean = false,
+    onDeepLinkHandled: () -> Unit = {},
+    authViewModel: AuthViewModel = viewModel(),
+) {
     val authState by authViewModel.uiState.collectAsStateWithLifecycle()
     val darkTheme = when (authState.appSettings.themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -190,6 +232,9 @@ fun AppAuthGate(authViewModel: AuthViewModel = viewModel()) {
                                 authClient = authViewModel.authClient,
                                 sessionStore = authViewModel.sessionStore,
                                 preferencesStore = authViewModel.preferencesStore,
+                                pendingProductId = pendingProductId,
+                                pendingOpenNotifications = pendingOpenNotifications,
+                                onDeepLinkHandled = onDeepLinkHandled,
                                 onSignOut = authViewModel::signOut,
                                 onSessionUpdated = authViewModel::updateSessionLocally,
                                 onAccountDeleted = authViewModel::clearSessionAfterAccountDeletion,
@@ -211,6 +256,9 @@ private fun AuthenticatedMarketplaceApp(
     authClient: SupabaseAuthClient,
     sessionStore: SecureSessionStore,
     preferencesStore: AppPreferencesStore,
+    pendingProductId: String?,
+    pendingOpenNotifications: Boolean,
+    onDeepLinkHandled: () -> Unit,
     onSignOut: () -> Unit,
     onSessionUpdated: (AuthSession) -> Unit,
     onAccountDeleted: () -> Unit,
@@ -218,6 +266,7 @@ private fun AuthenticatedMarketplaceApp(
     onGlobalThemeChanged: (ThemeMode) -> Unit,
 ) {
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val viewModel: MarketplaceViewModel = viewModel(
         key = session.userId,
         factory = viewModelFactory {
@@ -232,6 +281,9 @@ private fun AuthenticatedMarketplaceApp(
                     initialSettings = initialSettings,
                     onSessionUpdated = onSessionUpdated,
                     onAccountDeleted = onAccountDeleted,
+                    onNewNotificationAlert = { notif ->
+                        SystemNotificationHelper.showNewProductNotification(appContext, notif)
+                    },
                 )
             }
         },
@@ -254,6 +306,28 @@ private fun AuthenticatedMarketplaceApp(
     }
     LaunchedEffect(isOnline) {
         viewModel.setOnlineStatus(isOnline)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, isOnline) {
+        if (!isOnline) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(20_000L)
+                viewModel.pollNotifications()
+            }
+        }
+    }
+
+    LaunchedEffect(pendingProductId, pendingOpenNotifications) {
+        if (!pendingProductId.isNullOrBlank()) {
+            viewModel.markAllNotificationsRead()
+            navController.navigate(Routes.productDetail(pendingProductId))
+            onDeepLinkHandled()
+        } else if (pendingOpenNotifications) {
+            navController.navigate(SettingsRoutes.NOTIFICATIONS)
+            onDeepLinkHandled()
+        }
     }
 
     val showTopLevelNav = currentRoute in TopLevelTabs.map { it.route }
@@ -720,6 +794,22 @@ private fun AuthenticatedMarketplaceApp(
                     }
 
                     composable(SettingsRoutes.NOTIFICATIONS) {
+                        NotificationsInboxScreen(
+                            uiState = uiState,
+                            onBack = { navController.popBackStack() },
+                            onOpenPreferences = { navController.navigate(SettingsRoutes.NOTIFICATION_PREFS) },
+                            onProductClick = { productId ->
+                                navController.navigate(Routes.productDetail(productId))
+                            },
+                            onMarkAllRead = viewModel::markAllNotificationsRead,
+                            onRefresh = viewModel::pollNotifications,
+                            onEnableNotifications = {
+                                viewModel.updateNotificationSettings { it.copy(notificationsEnabled = true, notifProductUpdates = true) }
+                            },
+                        )
+                    }
+
+                    composable(SettingsRoutes.NOTIFICATION_PREFS) {
                         NotificationSettingsScreen(
                             uiState = uiState,
                             onBack = { navController.popBackStack() },

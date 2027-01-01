@@ -653,4 +653,20 @@
     <string name="admin_flag_ads">AdMob बैनर विज्ञापन दिखाएँ</string>
     <string name="admin_flag_commission">लेनदेन कमीशन फ़्लैग</string>
     <string name="admin_flag_gateway">पेमेंट गेटवे लाइव</string>
+
+    <!-- Broadcast Product Notifications Inbox -->
+    <string name="notif_inbox_title">सूचनाएँ</string>
+    <string name="notif_feed_subtitle">नए मार्केटप्लेस अलर्ट</string>
+    <string name="notif_mark_all_read">सभी पढ़ा चिह्नित करें</string>
+    <string name="notif_preferences_desc">सूचना प्राथमिकताएँ</string>
+    <string name="notif_empty_title">अभी कोई सूचना नहीं है</string>
+    <string name="notif_empty_sub">जब भी कोई यूज़र नया उत्पाद पोस्ट करेगा, वह तुरंत यहाँ दिखेगा।</string>
+    <string name="notif_badge_new_product">नई लिस्टिंग</string>
+    <string name="notif_badge_you_posted">आपने पोस्ट किया</string>
+    <string name="notif_alert_banner_title">फ़ोन अलर्ट चालू करें</string>
+    <string name="notif_alert_banner_sub">नया उत्पाद पोस्ट होने पर तुरंत अलर्ट पाएँ।</string>
+    <string name="notif_allow_btn">अनुमति दें</string>
+    <string name="notif_channel_products_name">नई उत्पाद लिस्टिंग</string>
+    <string name="notif_channel_products_desc">Buy Sell India पर नया उत्पाद पोस्ट होने पर अलर्ट।</string>
+    <string name="notif_push_new_listing_title">नई लिस्टिंग: %1$s</string>
 </resources>

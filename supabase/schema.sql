@@ -1163,3 +1163,94 @@ grant execute on function public.admin_dashboard_stats() to authenticated;
 -- Supabase Dashboard -> SQL Editor (never hardcode admin credentials in the app):
 -- update public.profiles set role = 'ADMIN' where id = '<YOUR_AUTH_USER_UUID>';
 
+-- -----------------------------------------------------------------------------
+-- 22. BROADCAST NOTIFICATIONS (Auto-notify ALL users on every new product listing)
+-- -----------------------------------------------------------------------------
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  product_id uuid references public.products(id) on delete cascade,
+  actor_id uuid references auth.users(id) on delete set null,
+  type text not null default 'NEW_PRODUCT'
+    check (type in ('NEW_PRODUCT','CHAT','INQUIRY','SAVED_UPDATE','ACCOUNT')),
+  title text not null check (char_length(title) between 1 and 120),
+  body text not null default '' check (char_length(body) <= 300),
+  city text not null default '' check (char_length(city) <= 60),
+  price_inr bigint check (price_inr is null or price_inr > 0),
+  image_url text check (image_url is null or image_url ~ '^https://'),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_notifications_created on public.notifications (created_at desc);
+
+alter table public.notifications enable row level security;
+
+drop policy if exists "notifications_select_authenticated" on public.notifications;
+create policy "notifications_select_authenticated"
+  on public.notifications for select
+  to authenticated
+  using (true);
+
+drop policy if exists "notifications_delete_admin" on public.notifications;
+create policy "notifications_delete_admin"
+  on public.notifications for delete
+  to authenticated
+  using (public.is_admin(auth.uid()));
+
+create or replace function public.notify_all_on_new_product()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.status = 'ACTIVE' then
+    insert into public.notifications (
+      product_id,
+      actor_id,
+      type,
+      title,
+      body,
+      city,
+      price_inr,
+      image_url
+    ) values (
+      new.id,
+      new.seller_id,
+      'NEW_PRODUCT',
+      left(new.title, 120),
+      left(coalesce(nullif(trim(new.seller_name), ''), 'Seller') || ' • ' || new.city || ' • ₹' || new.price_inr::text, 300),
+      left(new.city, 60),
+      new.price_inr,
+      case when new.image_url ~ '^https://' then new.image_url else null end
+    );
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_products_notify_all on public.products;
+create trigger trg_products_notify_all
+  after insert on public.products
+  for each row execute function public.notify_all_on_new_product();
+
+-- Backfill recent active products once so existing listings appear in Notifications immediately
+insert into public.notifications (product_id, actor_id, type, title, body, city, price_inr, image_url, created_at)
+select
+  p.id,
+  p.seller_id,
+  'NEW_PRODUCT',
+  left(p.title, 120),
+  left(coalesce(nullif(trim(p.seller_name), ''), 'Seller') || ' • ' || p.city || ' • ₹' || p.price_inr::text, 300),
+  left(p.city, 60),
+  p.price_inr,
+  case when p.image_url ~ '^https://' then p.image_url else null end,
+  p.created_at
+from public.products p
+where p.status = 'ACTIVE'
+  and not exists (
+    select 1 from public.notifications n where n.product_id = p.id
+  )
+order by p.created_at desc
+limit 30;
+
+notify pgrst, 'reload schema';
