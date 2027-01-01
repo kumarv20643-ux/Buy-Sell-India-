@@ -17,7 +17,8 @@
     <string name="cd_wishlist_remove">पसंदीदा से हटाएँ</string>
     <string name="cd_clear_search">खोज साफ़ करें</string>
     <string name="cd_select_city">शहर चुनें</string>
-    <string name="cd_notifications">सहेजे गए सामान</string>
+    <string name="cd_notifications">सूचनाएँ</string>
+    <string name="cd_saved_items">सहेजे गए सामान</string>
     <string name="cd_verified_seller">सत्यापित विक्रेता</string>
     <string name="cd_product_image">उत्पाद की फ़ोटो</string>
     <string name="cd_hero_banner">फ़ीचर्ड मार्केटप्लेस बैनर</string>

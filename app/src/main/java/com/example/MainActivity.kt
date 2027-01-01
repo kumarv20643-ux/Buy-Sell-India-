@@ -386,6 +386,9 @@ private fun AuthenticatedMarketplaceApp(
                                 profileInitialTab = 1
                                 navigateToTopLevel(Routes.PROFILE)
                             },
+                            onNotificationsClick = {
+                                navController.navigate(SettingsRoutes.NOTIFICATIONS)
+                            },
                             onRefreshClick = { viewModel.refreshAll(initial = false) },
                         )
                     }

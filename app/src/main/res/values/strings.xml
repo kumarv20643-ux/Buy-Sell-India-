@@ -17,7 +17,8 @@
     <string name="cd_wishlist_remove">Remove from wishlist</string>
     <string name="cd_clear_search">Clear search</string>
     <string name="cd_select_city">Select city</string>
-    <string name="cd_notifications">Saved items</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_saved_items">Saved items</string>
     <string name="cd_verified_seller">Verified seller</string>
     <string name="cd_product_image">Product image</string>
     <string name="cd_hero_banner">Featured marketplace deals banner</string>

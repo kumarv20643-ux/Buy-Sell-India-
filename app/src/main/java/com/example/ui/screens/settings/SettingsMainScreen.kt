@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.ManageAccounts
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Security
@@ -178,16 +177,6 @@ fun SettingsMainScreen(
                 badgeText = stringResource(uiState.settings.themeMode.labelRes),
                 testTag = "settings_row_appearance",
                 onClick = { onNavigate(SettingsRoutes.APPEARANCE) },
-            )
-            SettingsNavRow(
-                icon = Icons.Outlined.Notifications,
-                title = stringResource(R.string.settings_notifications_title),
-                subtitle = stringResource(R.string.settings_notifications_sub),
-                badgeText = stringResource(
-                    if (uiState.settings.notificationsEnabled) R.string.common_enabled else R.string.common_disabled,
-                ),
-                testTag = "settings_row_notifications",
-                onClick = { onNavigate(SettingsRoutes.NOTIFICATIONS) },
                 showDivider = false,
             )
         }

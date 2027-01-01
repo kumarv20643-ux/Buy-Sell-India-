@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShoppingBag
@@ -84,6 +85,7 @@ fun HomeScreen(
     onToggleWishlist: (Product) -> Unit,
     onSellClick: () -> Unit,
     onSavedClick: () -> Unit,
+    onNotificationsClick: () -> Unit = {},
     onRefreshClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -115,6 +117,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -136,7 +139,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.brand_wordmark),
                                 style = MaterialTheme.typography.titleMedium.copy(
@@ -144,11 +147,15 @@ fun HomeScreen(
                                     letterSpacing = 0.6.sp,
                                 ),
                                 color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = stringResource(R.string.brand_tagline),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -161,6 +168,17 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Refresh,
                                 contentDescription = stringResource(R.string.cd_refresh),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        // Notifications shortcut (left of wishlist heart icon)
+                        IconButton(
+                            onClick = onNotificationsClick,
+                            modifier = Modifier.testTag("home_notifications_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = stringResource(R.string.cd_notifications),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -183,7 +201,7 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.FavoriteBorder,
-                                    contentDescription = stringResource(R.string.cd_notifications),
+                                    contentDescription = stringResource(R.string.cd_saved_items),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
